@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.bongwi.clubledger",
+      "sha256_cert_fingerprints": [
+        "83:5B:12:E7:1D:C7:9D:21:64:95:6F:20:D0:05:CE:48:56:87:66:7C:6A:C4:C7:09:0A:E3:73:3A:E1:3D:86:BC",
+        "55:EB:F4:99:C5:F7:1B:13:8C:A2:55:8D:87:37:0E:E8:AA:2F:D7:4C:B3:8D:67:8E:C2:BE:5E:99:E4:54:E5:6B"
+      ]
+    }
+  }
+]
