@@ -47,7 +47,7 @@ html{-webkit-text-size-adjust:100%}
   --c-gongsu:#6AA5FF; --c-sitepro:#F3A73B; --c-cadviewer:#3ED6C8; --c-clubledger:#4CD084; --c-pixeldawn:#B18CFF; --c-makpiai:#FF7A96;
 }
 html,body{margin:0;padding:0}
-body{background:var(--ground);color:var(--text);font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent;min-height:100dvh}
+body{background:var(--ground);color:var(--text);font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent;min-height:100dvh;overscroll-behavior-y:contain}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--key);outline-offset:2px}
@@ -66,7 +66,9 @@ button{cursor:pointer}
 .status-badge .dot{width:8px;height:8px;border-radius:50%;background:var(--warn)}
 .status-badge[data-mode="local"] .dot{background:#E8A317}
 .status-badge[data-mode="waiting"] .dot{background:#4C8DFF}
+.status-badge[data-mode="checking"] .dot{background:#4C8DFF}
 .status-badge[data-mode="connected"] .dot{background:#22C55E}
+.status-badge[data-mode="error"] .dot{background:#EF4444}
 .status-badge.static{cursor:default}
 .icon-btn{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:var(--fill);color:var(--text);display:grid;place-items:center;transition:transform .12s ease-out,background .15s}
 .icon-btn:active{transform:scale(.95)}
@@ -297,6 +299,35 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 .toast-root{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));z-index:120;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding:0 16px}
 .toast{max-width:min(100%,420px);padding:12px 16px;border-radius:14px;background:var(--text);color:var(--ground);font-size:13.5px;font-weight:600;line-height:1.45;box-shadow:var(--shadow);opacity:0;transform:translateY(8px);transition:opacity .2s ease-out,transform .2s ease-out;text-align:center;overflow-wrap:anywhere}
 .toast.show{opacity:1;transform:none}
+
+/* ── 연결 동기화 정보 바 (실서버 연결됨 / 연결 오류) ── */
+.sync-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:1420px;margin:0 auto;padding:6px 14px 2px;font-size:12px;font-weight:600;color:var(--quiet)}
+.sync-bar .sync-dot{width:8px;height:8px;border-radius:50%;background:#22C55E;flex:none}
+.sync-bar[data-mode="error"]{color:var(--danger)}
+.sync-bar[data-mode="error"] .sync-dot{background:#EF4444}
+.sync-bar[data-mode="checking"] .sync-dot{background:#4C8DFF}
+.sync-msg{min-width:0;overflow-wrap:anywhere}
+.sync-btn{margin-left:auto;flex:none;min-height:32px;padding:0 11px;border:0;border-radius:999px;background:var(--fill);color:var(--text);font-size:12px;font-weight:700;white-space:nowrap}
+@media (min-width:980px){.sync-bar{padding:6px 24px 2px}}
+
+/* ── 모바일 대시보드: 접이식 카테고리 폴더 카드 ── */
+.folder-list{display:flex;flex-direction:column;gap:12px}
+.folder-group{min-width:0}
+.folder-head{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 14px;border:0;border-radius:12px;background:var(--fill);color:var(--text);font-size:14px;font-weight:800;letter-spacing:-.01em;text-align:left}
+.folder-head:active{transform:scale(.99)}
+.folder-head .folder-arrow{margin-left:auto;flex:none;width:18px;height:18px;display:grid;place-items:center;color:var(--quiet);transition:transform .2s ease-out}
+.folder-head[aria-expanded="false"] .folder-arrow{transform:rotate(-90deg)}
+.folder-body{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .22s ease,opacity .18s ease}
+.folder-body > .folder-inner{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:8px;padding:8px 0 2px;visibility:visible;transition:visibility 0s linear 0s}
+.folder-body.is-collapsed{grid-template-rows:0fr;opacity:0;pointer-events:none}
+.folder-body.is-collapsed > .folder-inner{padding-top:0;padding-bottom:0;visibility:hidden;transition:visibility 0s linear .22s}
+@media (prefers-reduced-motion:reduce){.folder-body,.folder-head .folder-arrow{transition:none}}
+
+/* 모바일 대시보드에서는 평면 앱 칩 대신 폴더 카드를 사용 */
+@media (max-width:979px){
+  html[data-view="dashboard"] .app-chips-wrap{display:none}
+  html[data-view="dashboard"] .tabstrip-wrap{top:var(--topbar-h)}
+}
 </style>
 </head>
 <body>
@@ -312,10 +343,11 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
     </div>
   </div>
   <div class="top-actions">
-    <button class="status-badge" id="statusBadge" type="button" data-action="open-connect" aria-haspopup="dialog"><span class="dot"></span><span id="statusText">로컬 데모 모드</span></button>
+    <button class="status-badge" id="statusBadge" type="button" data-action="open-connect" aria-haspopup="dialog"><span class="dot"></span><span id="statusText"></span></button>
     <button class="icon-btn" id="themeBtn" type="button" data-action="theme-toggle" aria-label="테마 바꾸기"></button>
   </div>
 </header>
+<div class="sync-bar" id="syncBar" hidden></div>
 
 <div class="shell">
   <aside class="sidebar" id="sidebar" aria-label="앱과 메뉴"></aside>
@@ -574,7 +606,10 @@ service cloud.firestore {
     projectId: 'gongsu-calc-518113'
   };
   var FS_BASE = 'https://firestore.googleapis.com/v1/projects/' + FB_CONFIG.projectId + '/databases/(default)/documents';
-  var STATUS_LABEL = { local: '로컬 데모 모드', waiting: '실서버 Firebase 연결 대기', connected: '실서버 연결됨' };
+  var STATUS_LABEL = { local: '로컬 데모 모드', checking: '연결 확인 중…', waiting: '실서버 Firebase 연결 대기', connected: '실서버 연결됨', error: '연결 오류' };
+  /* 자동 로그인 복원 플래그 — Google 로그인 + admins/{uid} 검증을 통과한 뒤에만 켜지고, 사용자가 직접 로그아웃/로컬 전환할 때만 꺼집니다. */
+  var AUTH_FLAG_KEY = 'ac.auth.session';
+  function authFlagOn() { try { return localStorage.getItem(AUTH_FLAG_KEY) === '1'; } catch (e) { return false; } }
   var RULES_TEXT = (document.getElementById('firestoreRules').textContent || '').trim();
   var DAY = 86400e3;
 
@@ -655,6 +690,7 @@ service cloud.firestore {
   }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function fmtShort(ms) { if (!ms) return ''; var d = new Date(ms); return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function fmtTime(ms) { if (!ms) return '—'; var d = new Date(ms); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); }
   function fmtDateTime(ms) { if (!ms) return ''; var d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
   function toDateInput(ms) { var d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   function toDateTimeLocal(ms) { var d = new Date(ms); return toDateInput(ms) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
@@ -741,8 +777,14 @@ service cloud.firestore {
     view: 'dashboard', appId: 'gongsu', mode: 'local', connected: null, modal: null, catFilter: 'all',
     adminUid: '', confirm: '', noticeFilter: 'app',
     folders: { game: true, life: true }, appDraft: null,
-    noticeDraft: null, couponDraft: null, mailDraft: null, settingsDraft: null
+    noticeDraft: null, couponDraft: null, mailDraft: null, settingsDraft: null,
+    sync: null, connError: ''
   };
+  /* 배지에 실제로 보여 줄 모드 — 실서버 연결 중 오류(읽기/쓰기 실패)가 있으면 '연결 오류'로 정직하게 표시 */
+  function displayMode() {
+    if (state.mode === 'connected' && state.connError) return 'error';
+    return state.mode;
+  }
   function defaultAppDraft() { return { name: '', id: '', pkg: '', cat: 'life', version: '1.0', color: APP_COLORS[0] }; }
   function defaultReward(appId) { var rw = rewardsFor(appId); return { type: rw[0] ? rw[0].t : 'diamond', n: 100 }; }
   function defaultNoticeDraft(appId) { return { target: appId || state.appId, type: 'notice', title: '', version: '', body: '', pinned: false, megaphone: false, duration: 120, editingId: null }; }
@@ -822,22 +864,86 @@ service cloud.firestore {
     return null;
   }
   function fsDec(fields) { var o = {}; for (var k in (fields || {})) o[k] = fsDecVal(fields[k]); return o; }
-  function fsRequest(method, path, body) {
+  function connErrText(e) {
+    if (!e) return '알 수 없는 오류';
+    if (typeof e === 'string') return e;
+    return e.userMessage || e.message || String(e);
+  }
+  function connError(status, bodyText, what) {
+    var code = '', msg = '';
+    try { var j = JSON.parse(bodyText); if (j && j.error) { code = j.error.status || ''; msg = j.error.message || ''; } } catch (e) {}
+    if (!msg && bodyText) msg = String(bodyText).replace(/\s+/g, ' ').slice(0, 140);
+    var label;
+    if (status === 401) label = '토큰 만료 — 다시 로그인 필요';
+    else if (status === 403) label = '권한 없음 (admins/{uid} 확인 필요)';
+    else if (status === 404) label = '문서를 찾을 수 없음';
+    else if (status >= 500) label = 'Firestore 서버 오류';
+    else label = '요청 실패';
+    var err = new Error((what ? what + ' — ' : '') + 'HTTP ' + status + ' · ' + label + (code ? ' (' + code + ')' : '') + (msg ? ' · ' + msg : ''));
+    err.status = status; err.code = code; err.userMessage = err.message;
+    return err;
+  }
+  function networkError(e) {
+    var err = new Error('네트워크 오류 — 인터넷 연결을 확인해 주세요' + (e && e.message ? ' (' + e.message + ')' : ''));
+    err.network = true; err.userMessage = err.message;
+    return err;
+  }
+  function refreshIdToken() {
+    try {
+      var auth = window.firebase && window.firebase.auth ? window.firebase.auth() : null;
+      var u = auth && auth.currentUser;
+      if (!u) return Promise.resolve(false);
+      return u.getIdToken(true).then(function (t) {
+        if (state.connected) state.connected.idToken = t;
+        return true;
+      }).catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function fsRequest(method, path, body, opts) {
+    var what = (opts && opts.what) || 'Firestore 요청';
     var headers = { 'Content-Type': 'application/json' };
     if (state.connected && state.connected.idToken) headers.Authorization = 'Bearer ' + state.connected.idToken;
     return fetch(FS_BASE + '/' + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined }).then(function (res) {
-      if (!res.ok) {
-        return res.text().then(function (t) { throw new Error('Firestore ' + res.status + (t ? ' · ' + t.slice(0, 100) : '')); });
+      if (res.ok) {
+        if (res.status === 204) return null;
+        return res.text().then(function (t) { return t ? JSON.parse(t) : null; });
       }
-      if (res.status === 204) return null;
-      return res.json();
-    });
+      return res.text().then(function (t) {
+        if (res.status === 401 && !(opts && opts._retried)) {
+          /* 토큰 만료 → 강제 갱신 후 1회 재시도 */
+          return refreshIdToken().then(function (ok) {
+            if (!ok) throw connError(401, t, what);
+            return fsRequest(method, path, body, Object.assign({}, opts, { _retried: true }));
+          });
+        }
+        throw connError(res.status, t, what);
+      });
+    }, function (netErr) { throw networkError(netErr); });
   }
-  function remoteSave(collPath, docId, data) {
-    return fsRequest('PATCH', collPath + '/' + encodeURIComponent(docId), { fields: fsFields(data) });
+  function remoteSave(collPath, docId, data, what) {
+    return fsRequest('PATCH', collPath + '/' + encodeURIComponent(docId), { fields: fsFields(data) }, { what: what || '실서버 저장' });
   }
-  function remoteDelete(collPath, docId) {
-    return fsRequest('DELETE', collPath + '/' + encodeURIComponent(docId));
+  function remoteDelete(collPath, docId, what) {
+    return fsRequest('DELETE', collPath + '/' + encodeURIComponent(docId), null, { what: what || '실서버 삭제' });
+  }
+  /* 실서버 읽기/쓰기 실패를 조용히 삼키지 않고 토스트 + 상태 배지('연결 오류')로 알립니다 */
+  function noteConnError(prefix, e) {
+    var msg = prefix + ' — ' + connErrText(e);
+    state.connError = msg;
+    toast(msg, 'err');
+    renderChrome();
+  }
+  function builtinIdMap() { var o = {}; APPS.forEach(function (a) { if (!a.custom) o[a.id] = true; }); return o; }
+  function recountSyncFromLocal() {
+    if (!state.sync) { renderChrome(); return; }
+    var ids = builtinIdMap(), n = 0, c = 0, m = 0, cfg = 0;
+    allNotices().forEach(function (x) { if (x.appId === 'all' || ids[x.appId]) n++; });
+    allCoupons().forEach(function (x) { if (ids[x.appId]) c++; });
+    allMails().forEach(function (x) { if (ids[x.appId]) m++; });
+    APPS.forEach(function (a) { if (a.custom) return; var cf = lsGet('ac.config.' + a.id, null); if (cf && cf.updatedAt) cfg++; });
+    state.sync.counts = { notices: n, coupons: c, mails: m, configs: cfg };
+    state.sync.at = Date.now();
+    renderChrome();
   }
   /* 내장 6종 앱만 실서버 미러링 대상 (맞춤 앱은 [Firebase 동기화 훅] 자리 — validAppId 추가 후 연결) */
   function remoteSyncable(appId) { var a = appById(appId); return !!(a && !a.custom); }
@@ -848,113 +954,305 @@ service cloud.firestore {
       : (remoteSyncable(rec.appId) ? [rec.appId] : []);
     targets.forEach(function (tid) {
       var p = 'apps/' + tid + '/notices';
-      var op = del ? remoteDelete(p, rec.id) : remoteSave(p, rec.id, Object.assign({}, rec, { appId: tid, allApps: rec.appId === 'all' }));
-      op.catch(function (e) { toast('실서버 저장 실패: ' + e.message, 'err'); });
+      var what = (del ? '공지 삭제(' : '공지 저장(') + tid + ')';
+      var op = del ? remoteDelete(p, rec.id, what) : remoteSave(p, rec.id, Object.assign({}, rec, { appId: tid, allApps: rec.appId === 'all' }), what);
+      op.then(recountSyncFromLocal).catch(function (e) { noteConnError(del ? '실서버 삭제 실패' : '실서버 저장 실패', e); });
     });
   }
   function remoteCoupon(rec, del) {
     if (state.mode !== 'connected' || !remoteSyncable(rec.appId)) return;
     var p = 'apps/' + rec.appId + '/coupons';
-    var op = del ? remoteDelete(p, rec.code) : remoteSave(p, rec.code, rec);
-    op.catch(function (e) { toast('실서버 저장 실패: ' + e.message, 'err'); });
+    var what = (del ? '쿠폰 삭제(' : '쿠폰 저장(') + rec.appId + ')';
+    var op = del ? remoteDelete(p, rec.code, what) : remoteSave(p, rec.code, rec, what);
+    op.then(recountSyncFromLocal).catch(function (e) { noteConnError(del ? '실서버 삭제 실패' : '실서버 저장 실패', e); });
   }
   function remoteMail(rec, del) {
     if (state.mode !== 'connected' || !remoteSyncable(rec.appId)) return;
     var p = 'apps/' + rec.appId + '/mail_broadcasts';
-    var op = del ? remoteDelete(p, rec.id) : remoteSave(p, rec.id, rec);
-    op.catch(function (e) { toast('실서버 저장 실패: ' + e.message, 'err'); });
+    var what = (del ? '우편 삭제(' : '우편 저장(') + rec.appId + ')';
+    var op = del ? remoteDelete(p, rec.id, what) : remoteSave(p, rec.id, rec, what);
+    op.then(recountSyncFromLocal).catch(function (e) { noteConnError(del ? '실서버 삭제 실패' : '실서버 저장 실패', e); });
   }
   function remoteConfig(appId, cfg) {
     if (state.mode !== 'connected' || !remoteSyncable(appId)) return;
-    remoteSave('apps/' + appId + '/config', 'runtime', cfg).catch(function (e) { toast('실서버 저장 실패: ' + e.message, 'err'); });
+    remoteSave('apps/' + appId + '/config', 'runtime', cfg, '설정 저장(' + appId + ')').then(recountSyncFromLocal).catch(function (e) { noteConnError('실서버 저장 실패', e); });
   }
   function loadScript(src) {
     return new Promise(function (res, rej) {
       var s = document.createElement('script');
-      s.src = src; s.onload = function () { res(); }; s.onerror = function () { rej(new Error('스크립트를 불러오지 못했습니다')); };
+      s.src = src; s.onload = function () { res(); }; s.onerror = function () { rej(new Error('스크립트를 불러오지 못했습니다 — ' + src)); };
       document.head.appendChild(s);
     });
   }
+  function isRemoteListEmpty(jn) { return !(jn && jn.documents && jn.documents.length); }
+  /* 실서버 최신 데이터를 실제로 GET 해서 로컬 미러(localStorage)를 덮어씁니다.
+     - 내장 6종 앱만 대상 · 실패는 errors[]에 모아 연결 오류로 정직하게 표시
+     - 성공한 앱의 로컬 데모 시드 데이터는 서버 내용으로 교체 */
   function loadRemoteAll() {
+    var apps = APPS.filter(function (a) { return !a.custom; });
+    var result = { ok: true, at: 0, counts: { notices: 0, coupons: 0, mails: 0, configs: 0 }, errors: [] };
+    var fetched = { notices: {}, coupons: {}, mails: {}, config: {}, okNotices: {}, okCoupons: {}, okMails: {}, okConfig: {} };
     var chain = Promise.resolve();
-    APPS.forEach(function (a) {
+    apps.forEach(function (a) {
       chain = chain.then(function () {
-        return fsRequest('GET', 'apps/' + a.id + '/config/runtime').then(function (doc) {
-          if (doc && doc.fields) lsSet('ac.config.' + a.id, fsDec(doc.fields));
-        }).catch(function () {});
+        return fsRequest('GET', 'apps/' + a.id + '/config/runtime', null, { what: a.id + ' 설정 읽기' }).then(function (doc) {
+          fetched.okConfig[a.id] = true;
+          if (doc && doc.fields) { fetched.config[a.id] = fsDec(doc.fields); result.counts.configs++; }
+        }).catch(function (e) {
+          if (e && e.status === 404) { fetched.okConfig[a.id] = true; return; } /* 아직 저장한 설정 문서 없음 — 정상 */
+          fetched.okConfig[a.id] = false;
+          result.errors.push(a.id + ' 설정 · ' + connErrText(e));
+        });
       }).then(function () {
-        return fsRequest('GET', 'apps/' + a.id + '/notices?pageSize=100').then(function (jn) {
+        return fsRequest('GET', 'apps/' + a.id + '/notices?pageSize=100', null, { what: a.id + ' 공지 읽기' }).then(function (jn) {
+          fetched.okNotices[a.id] = true;
           (jn && jn.documents || []).forEach(function (doc) {
             var n = fsDec(doc.fields || {});
             n.id = n.id || doc.name.split('/').pop();
             n.appId = n.allApps ? 'all' : a.id;
-            lsSet('ac.notice.' + n.id, n);
+            if (!fetched.notices[n.id]) { fetched.notices[n.id] = n; result.counts.notices++; }
           });
-        }).catch(function () {});
+        }).catch(function (e) { fetched.okNotices[a.id] = false; result.errors.push(a.id + ' 공지 · ' + connErrText(e)); });
       }).then(function () {
-        return fsRequest('GET', 'apps/' + a.id + '/coupons?pageSize=100').then(function (jc) {
+        return fsRequest('GET', 'apps/' + a.id + '/coupons?pageSize=100', null, { what: a.id + ' 쿠폰 읽기' }).then(function (jc) {
+          fetched.okCoupons[a.id] = true; fetched.coupons[a.id] = {};
           (jc && jc.documents || []).forEach(function (doc) {
             var c = fsDec(doc.fields || {});
             c.id = c.id || c.code || doc.name.split('/').pop();
             c.appId = a.id;
-            lsSet(couponKey(a.id, c.code), c);
+            fetched.coupons[a.id][c.code || c.id] = c; result.counts.coupons++;
           });
-        }).catch(function () {});
+        }).catch(function (e) { fetched.okCoupons[a.id] = false; result.errors.push(a.id + ' 쿠폰 · ' + connErrText(e)); });
       }).then(function () {
-        return fsRequest('GET', 'apps/' + a.id + '/mail_broadcasts?pageSize=100').then(function (jm) {
+        return fsRequest('GET', 'apps/' + a.id + '/mail_broadcasts?pageSize=100', null, { what: a.id + ' 우편 읽기' }).then(function (jm) {
+          fetched.okMails[a.id] = true; fetched.mails[a.id] = {};
           (jm && jm.documents || []).forEach(function (doc) {
             var m = fsDec(doc.fields || {});
             m.id = m.id || doc.name.split('/').pop();
             m.appId = a.id;
-            lsSet('ac.mail.' + m.id, m);
+            fetched.mails[a.id][m.id] = m; result.counts.mails++;
           });
-        }).catch(function () {});
+        }).catch(function (e) { fetched.okMails[a.id] = false; result.errors.push(a.id + ' 우편 · ' + connErrText(e)); });
       });
     });
-    return chain;
+    return chain.then(function () {
+      /* 1) 설정: 서버 문서가 있는 앱만 덮어쓰기 (404 = 기본값 유지) */
+      apps.forEach(function (a) { if (fetched.okConfig[a.id] && fetched.config[a.id]) lsSet('ac.config.' + a.id, fetched.config[a.id]); });
+      /* 2) 공지: 한 앱이라도 목록을 받아왔으면 실서버 기준으로 미러 교체 (로컬 데모 시드 제거) */
+      var anyNotices = apps.some(function (a) { return fetched.okNotices[a.id]; });
+      if (anyNotices) {
+        allNotices().forEach(function (n) {
+          if (n.appId === 'all' || fetched.okNotices[n.appId]) lsDel('ac.notice.' + n.id);
+        });
+        Object.keys(fetched.notices).forEach(function (id) { lsSet('ac.notice.' + id, fetched.notices[id]); });
+      }
+      /* 3) 쿠폰: 목록을 받아온 앱의 로컬 쿠폰(시드 포함)을 지우고 서버 쿠폰으로 교체 */
+      apps.forEach(function (a) {
+        if (!fetched.okCoupons[a.id]) return;
+        var prefix = 'ac.coupon.' + a.id + '.';
+        try {
+          var delKeys = [];
+          for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(prefix) === 0) delKeys.push(k); }
+          delKeys.forEach(function (k) { lsDel(k); });
+        } catch (e) {}
+        var cmap = fetched.coupons[a.id] || {};
+        Object.keys(cmap).forEach(function (code) { var c = cmap[code]; lsSet(couponKey(a.id, c.code || code), c); });
+      });
+      /* 4) 우편: 목록을 받아온 앱의 로컬 우편(시드 포함)을 지우고 서버 우편으로 교체 */
+      apps.forEach(function (a) {
+        if (!fetched.okMails[a.id]) return;
+        allMails().forEach(function (m) { if (m.appId === a.id) lsDel('ac.mail.' + m.id); });
+        var mmap = fetched.mails[a.id] || {};
+        Object.keys(mmap).forEach(function (mid) { lsSet('ac.mail.' + mid, mmap[mid]); });
+      });
+      result.at = Date.now();
+      state.sync = { at: result.at, counts: result.counts, partial: result.errors.length > 0, errors: result.errors.slice(0, 8) };
+      if (result.errors.length) {
+        result.ok = false;
+        state.connError = result.errors[0] + (result.errors.length > 1 ? ' 외 ' + (result.errors.length - 1) + '건' : '');
+      } else {
+        state.connError = '';
+      }
+      try { render(); } catch (e) {}
+      return result;
+    });
   }
-  function fbConnect() {
-    if (state.mode === 'connected') return;
-    loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js').then(function () {
-      return loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
+  /* ── Firebase Auth: browserLocalPersistence(LOCAL) 명시 + 페이지 로드 시 자동 세션 복원 ── */
+  var _fbAuthPromise = null;
+  function loadFirebaseAuth() {
+    if (_fbAuthPromise) return _fbAuthPromise;
+    _fbAuthPromise = Promise.resolve().then(function () {
+      if (window.firebase && window.firebase.auth) return;
+      return loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js').then(function () {
+        return loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
+      });
     }).then(function () {
       if (!window.firebase.apps.length) window.firebase.initializeApp({ apiKey: FB_CONFIG.apiKey, authDomain: FB_CONFIG.authDomain, projectId: FB_CONFIG.projectId });
       var auth = window.firebase.auth();
-      return auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()).then(function (cred) {
-        var user = cred.user;
-        return user.getIdToken().then(function (idToken) {
-          return fetch(FS_BASE + '/admins/' + encodeURIComponent(user.uid), { headers: { Authorization: 'Bearer ' + idToken } }).then(function (check) {
-            if (check.status === 404) {
-              state.adminUid = user.uid; lsSet('ac.adminUid', user.uid);
-              state.mode = 'waiting'; state.connected = null;
-              toast('admins/' + user.uid + ' 문서가 아직 없습니다. 이 UID를 admins 컬렉션에 추가하세요.', 'err');
-              render();
-              return;
-            }
-            if (!check.ok) throw new Error('관리자 확인 실패 (' + check.status + ')');
-            state.connected = { uid: user.uid, email: user.email || '', idToken: idToken };
-            state.mode = 'connected';
-            try {
-              auth.onIdTokenChanged(function (u) { if (u && state.connected) u.getIdToken().then(function (t) { state.connected.idToken = t; }).catch(function () {}); });
-            } catch (e) {}
-            return loadRemoteAll().then(function () {
-              state.modal = null;
-              toast('실서버 Firebase에 연결되었습니다', 'ok');
-              render();
-            });
+      if (!auth.__acWired) {
+        auth.__acWired = true;
+        /* browserLocalPersistence = LOCAL: 새로고침·앱 재실행 후에도 IndexedDB에 저장된 로그인 세션을 복원 */
+        var Persist = (window.firebase.auth.Auth && window.firebase.auth.Auth.Persistence) || {};
+        var localPersist = Persist.LOCAL || 'local';
+        try { var pp = auth.setPersistence(localPersist); if (pp && pp.catch) pp.catch(function () {}); } catch (e) {}
+        try {
+          auth.onIdTokenChanged(function (u) {
+            if (u && state.connected) u.getIdToken().then(function (t) { if (state.connected) state.connected.idToken = t; }).catch(function () {});
+          });
+          var seenAuthUser = false;
+          auth.onAuthStateChanged(function (u) {
+            /* 다른 탭/기기에서 로그아웃되었거나 세션이 해제된 경우 (이미 로그인 사용자를 본 뒤 · currentUser 도 비었을 때만) */
+            if (u) { seenAuthUser = true; return; }
+            if (!seenAuthUser) return;
+            try { if (auth.currentUser) return; } catch (e) {}
+            if (state.connected) { seenAuthUser = false; fbSignout(true); }
+          });
+        } catch (e) {}
+      }
+      return auth;
+    });
+    return _fbAuthPromise;
+  }
+  function firstAuthState(auth) {
+    return new Promise(function (resolve, reject) {
+      var done = false, unsub = null;
+      try {
+        unsub = auth.onAuthStateChanged(function (user) {
+          if (done) return; done = true;
+          try { if (typeof unsub === 'function') unsub(); } catch (e) {}
+          resolve(user);
+        }, function (err) { if (done) return; done = true; reject(err); });
+      } catch (e) { reject(e); }
+    });
+  }
+  function verifyAdminAndConnect(user) {
+    return Promise.resolve().then(function () { return user.getIdToken(); }).then(function (idToken) {
+      return fetch(FS_BASE + '/admins/' + encodeURIComponent(user.uid), { headers: { Authorization: 'Bearer ' + idToken } }).then(function (check) {
+        if (check.status === 404) {
+          state.adminUid = user.uid; lsSet('ac.adminUid', user.uid);
+          state.mode = 'waiting'; state.connected = null; state.connError = ''; state.sync = null;
+          try { localStorage.removeItem(AUTH_FLAG_KEY); } catch (e) {}
+          toast('admins/' + user.uid + ' 문서가 아직 없습니다. 이 UID를 admins 컬렉션에 추가하세요.', 'err');
+          render();
+          return null;
+        }
+        if (!check.ok) {
+          return check.text().then(function (t) { throw connError(check.status, t, '운영자 권한 확인(admins/' + user.uid + ')'); });
+        }
+        return check.text().then(function (t) {
+          var doc = null; try { doc = t ? JSON.parse(t) : null; } catch (e) {}
+          if (doc && doc.fields) {
+            var meta = fsDec(doc.fields);
+            if (meta.active === false) throw connError(403, '', '운영자 권한 확인(admins/' + user.uid + ' · active=false)');
+          }
+          state.connected = { uid: user.uid, email: user.email || '', idToken: idToken };
+          state.adminUid = user.uid; lsSet('ac.adminUid', user.uid);
+          try { localStorage.setItem(AUTH_FLAG_KEY, '1'); } catch (e) {}
+          state.mode = 'connected'; state.connError = '';
+          render();
+          return loadRemoteAll().then(function (res) {
+            state.modal = null;
+            if (res.ok) toast('실서버 Firebase에 연결되었습니다 — 공지 ' + res.counts.notices + ' · 쿠폰 ' + res.counts.coupons + ' · 우편 ' + res.counts.mails, 'ok');
+            else toast('실서버 연결 오류 — ' + state.connError, 'err');
+            render();
+            return res;
           });
         });
       });
     }).catch(function (e) {
-      state.mode = 'waiting'; state.connected = null;
-      toast('실서버 연결 대기 — ' + (e && e.message ? e.message : '연결할 수 없습니다'), 'err');
+      if (e && e.network) throw e;
+      if (e && e.userMessage) throw e;
+      var ne = networkError(e); ne.userMessage = '로그인 토큰을 가져오지 못했습니다 — ' + (e && e.message ? e.message : '다시 로그인해 주세요'); throw ne;
+    });
+  }
+  /* 페이지 새로고침 후: 저장된 로그인 세션을 자동 복원 → admins/{uid} 검증 → Firestore 최신 데이터 로드 */
+  function restoreSession() {
+    if (state.mode !== 'checking') { state.mode = 'checking'; state.connError = ''; render(); }
+    var phase = 'checking';
+    var timer = setTimeout(function () {
+      if (phase !== 'checking' || state.mode !== 'checking') return;
+      phase = 'done';
+      state.mode = 'error';
+      state.connError = '연결 확인 시간 초과 — 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+      toast('실서버 연결 확인 시간 초과', 'err');
+      render();
+    }, 8000);
+    loadFirebaseAuth().then(function (auth) {
+      return firstAuthState(auth);
+    }).then(function (user) {
+      if (phase !== 'checking' || state.mode !== 'checking') return;
+      clearTimeout(timer);
+      if (!user) {
+        phase = 'done';
+        try { localStorage.removeItem(AUTH_FLAG_KEY); } catch (e) {}
+        state.mode = 'local'; state.connected = null; state.sync = null; state.connError = '';
+        toast('저장된 로그인 세션이 없습니다 — Google 계정으로 다시 연결해 주세요', 'err');
+        render();
+        return;
+      }
+      phase = 'verifying';
+      return verifyAdminAndConnect(user).catch(function (e) {
+        if (phase === 'done') return;
+        phase = 'done';
+        state.connected = null; state.mode = 'error';
+        state.connError = '실서버 연결 실패 — ' + connErrText(e);
+        toast(state.connError, 'err');
+        render();
+      });
+    }).catch(function (e) {
+      if (phase === 'done') return;
+      phase = 'done'; clearTimeout(timer);
+      state.connected = null; state.mode = 'error';
+      state.connError = '실서버 연결 확인 실패 — ' + connErrText(e);
+      toast(state.connError, 'err');
       render();
     });
   }
-  function fbSignout() {
+  function fbConnect() {
+    if (state.mode === 'connected' && !state.connError) return;
+    if (state.mode === 'checking') return;
+    if (state.mode === 'error') { state.mode = 'waiting'; state.connError = ''; render(); }
+    loadFirebaseAuth().then(function (auth) {
+      return auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider());
+    }).then(function (cred) {
+      return verifyAdminAndConnect(cred.user);
+    }).catch(function (e) {
+      if (e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) {
+        state.mode = state.connected ? 'connected' : 'waiting';
+        toast('Google 로그인 팝업이 닫혔습니다 — 다시 시도해 주세요', 'err');
+        render(); return;
+      }
+      if (state.mode === 'connected') {
+        state.connError = '실서버 연결 실패 — ' + connErrText(e);
+        toast(state.connError, 'err');
+        render(); return;
+      }
+      state.mode = 'error'; state.connected = null;
+      state.connError = '실서버 연결 실패 — ' + connErrText(e);
+      toast(state.connError, 'err');
+      render();
+    });
+  }
+  function fbRetry() {
+    if (state.mode === 'checking') return;
+    if (state.mode === 'connected' && state.connected) {
+      toast('실서버와 다시 동기화하는 중…', 'ok');
+      loadRemoteAll().then(function (res) {
+        if (res.ok) toast('실서버 동기화 완료 — 공지 ' + res.counts.notices + ' · 쿠폰 ' + res.counts.coupons + ' · 우편 ' + res.counts.mails, 'ok');
+        else toast('실서버 동기화 오류 — ' + state.connError, 'err');
+        render();
+      });
+      return;
+    }
+    if (authFlagOn()) { state.mode = 'checking'; state.connError = ''; render(); restoreSession(); return; }
+    state.mode = 'waiting'; state.connError = ''; render();
+  }
+  function fbSignout(silent) {
+    state.connected = null; state.mode = 'local'; state.sync = null; state.connError = '';
+    if (!silent) state.modal = null;
+    try { localStorage.removeItem(AUTH_FLAG_KEY); } catch (e) {}
     try { if (window.firebase && window.firebase.auth) window.firebase.auth().signOut(); } catch (e) {}
-    state.connected = null; state.mode = 'local'; state.modal = null;
-    toast('실서버 연결을 해제했습니다 · 로컬 데모 모드', 'ok');
+    toast(silent ? '로그인 세션이 종료되었습니다 · 로컬 데모 모드' : '실서버 연결을 해제했습니다 · 로컬 데모 모드', silent ? 'err' : 'ok');
     render();
   }
 
@@ -997,11 +1295,40 @@ service cloud.firestore {
   }
 
   /* ════════════════ 렌더: 공통 크롬 ════════════════ */
+  function renderSyncBar(dm) {
+    var bar = document.getElementById('syncBar');
+    if (!bar) return;
+    if (dm === 'connected') {
+      var s = state.sync;
+      var line = s && s.at
+        ? ('실서버 동기화 ' + fmtTime(s.at) + ' · 공지 ' + s.counts.notices + ' · 쿠폰 ' + s.counts.coupons + ' · 우편 ' + s.counts.mails + ' · 설정 ' + s.counts.configs)
+        : '실서버 연결됨 · 동기화 정보 없음';
+      bar.hidden = false; bar.setAttribute('data-mode', dm);
+      bar.innerHTML = '<span class="sync-dot" aria-hidden="true"></span><span class="sync-msg" id="syncMsg">' + esc(line) + '</span><button class="sync-btn" type="button" data-action="fb-retry">↻ 다시 동기화</button>';
+    } else if (dm === 'error') {
+      bar.hidden = false; bar.setAttribute('data-mode', dm);
+      bar.innerHTML = '<span class="sync-dot" aria-hidden="true"></span><span class="sync-msg" id="syncMsg">연결 오류 — ' + esc(state.connError || '실서버 요청 실패') + '</span><button class="sync-btn" type="button" data-action="fb-retry">↻ 다시 시도</button>';
+    } else if (dm === 'checking') {
+      bar.hidden = false; bar.setAttribute('data-mode', dm);
+      bar.innerHTML = '<span class="sync-dot" aria-hidden="true"></span><span class="sync-msg" id="syncMsg">실서버 로그인 상태를 확인하고 있습니다…</span>';
+    } else {
+      bar.hidden = true; bar.removeAttribute('data-mode'); bar.innerHTML = '';
+    }
+  }
   function renderChrome() {
+    var dm = displayMode();
     var badge = document.getElementById('statusBadge');
-    if (badge) { badge.setAttribute('data-mode', state.mode); badge.setAttribute('title', '서버 연결 설정'); }
+    if (badge) {
+      badge.setAttribute('data-mode', dm);
+      var bt = '서버 연결 설정';
+      if (dm === 'connected' && state.sync && state.sync.at) bt = '실서버 연결됨 · 마지막 동기화 ' + fmtTime(state.sync.at) + ' · 공지 ' + state.sync.counts.notices + ' · 쿠폰 ' + state.sync.counts.coupons + ' · 우편 ' + state.sync.counts.mails;
+      else if (dm === 'error') bt = state.connError || '연결 오류';
+      badge.setAttribute('title', bt);
+      badge.setAttribute('aria-label', STATUS_LABEL[dm] + ' — ' + bt);
+    }
     var st = document.getElementById('statusText');
-    if (st) st.textContent = STATUS_LABEL[state.mode];
+    if (st) st.textContent = STATUS_LABEL[dm];
+    renderSyncBar(dm);
     var theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     var tb = document.getElementById('themeBtn');
     if (tb) {
@@ -1065,6 +1392,19 @@ service cloud.firestore {
         + '<div class="side-foot">프로젝트 gongsu-calc-518113<br>Firestore 서울 · Spark 무료</div>';
     }
   }
+  /* 대시보드 접이식 폴더 카드(모바일/PC 공통)의 펼침/접힘 DOM을 즉시 반영 — CSS transition으로 부드럽게 접힘 */
+  function applyFolderDOM(c) {
+    var open = state.folders[c] !== false;
+    var heads = document.querySelectorAll('.folder-head[data-cat="' + c + '"]');
+    Array.prototype.forEach.call(heads, function (h) {
+      h.setAttribute('aria-expanded', open ? 'true' : 'false');
+      var body = document.getElementById(h.getAttribute('aria-controls'));
+      if (!body) return;
+      body.classList.toggle('is-collapsed', !open);
+      body.setAttribute('aria-hidden', open ? 'false' : 'true');
+      if (open) { try { body.removeAttribute('inert'); } catch (e) {} } else { try { body.setAttribute('inert', ''); } catch (e) {} }
+    });
+  }
 
   /* ════════════════ 뷰: 대시보드 ════════════════ */
   function viewDashboard() {
@@ -1079,17 +1419,28 @@ service cloud.firestore {
     var activeCoupons = 0;
     coupons.forEach(function (c) { if (couponStatus(c) === 'active' && (cat === 'all' || ids[c.appId])) activeCoupons++; });
     var acts = lsList('ac.act.').sort(function (a, b) { return b.at - a.at; }).slice(0, 6);
-    var rows = list.map(function (a) {
+    var appRowHTML = function (a) {
       var cfg = getConfig(a.id);
       var nc = activeNoticeCount(a.id);
       var cc = activeCouponCount(a.id);
       var sub = a.pkg ? (a.pkg + ' · ' + roleLabel(a)) : (a.cat === 'game' ? '모바일 게임' : roleLabel(a));
-      return '<button class="app-row appc-' + a.id + '" type="button" data-action="open-app-settings" data-app="' + a.id + '">'
+      return '<button class="app-row appc-' + a.id + '" type="button" data-action="switch-app" data-app="' + a.id + '" aria-pressed="' + (a.id === state.appId) + '">'
         + '<span class="app-id"><span class="app-dot"></span><span class="app-nm"><strong>' + esc(a.name) + '</strong><span class="cap">' + esc(sub) + '</span></span></span>'
         + '<span class="app-metrics"><span class="tag">v' + esc(a.version) + '</span>'
         + (a.custom ? '<span class="tag key">맞춤</span>' : '')
         + (cfg.maintenance ? '<span class="tag warn status-pill"><span class="dot"></span>점검 중</span>' : '<span class="tag ok status-pill"><span class="dot"></span>정상</span>')
         + '<span class="metric">공지 <strong>' + nc + '</strong></span><span class="metric">쿠폰 <strong>' + (cc === null ? '—' : cc) + '</strong></span></span></button>';
+    };
+    /* 모바일(390px) 대시보드도 PC 사이드바처럼 카테고리별 접이식 폴더 카드로 표시 — 접힘/펼침은 localStorage ac.folders 공유 */
+    var rowGroups = ['game', 'life'].filter(function (c) { return cat === 'all' || cat === c; }).map(function (c) {
+      var gl = list.filter(function (a) { return (a.cat === 'game' ? 'game' : 'life') === c; });
+      if (!gl.length) return '';
+      var open = state.folders[c] !== false;
+      return '<div class="folder-group" data-folder="' + c + '">'
+        + '<button class="folder-head" type="button" data-action="toggle-folder" data-cat="' + c + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="folderBody-' + c + '">'
+        + catMeta(c).label + ' (' + gl.length + ')' + '<span class="folder-arrow" aria-hidden="true">▾</span></button>'
+        + '<div class="folder-body' + (open ? '' : ' is-collapsed') + '" id="folderBody-' + c + '"' + (open ? '' : ' aria-hidden="true" inert') + '>'
+        + '<div class="folder-inner">' + gl.map(appRowHTML).join('') + '</div></div></div>';
     }).join('');
     var actHtml = acts.length ? acts.map(function (x) {
       return '<li class="act"><span>' + esc(x.text) + '</span><time datetime="' + new Date(x.at).toISOString() + '">' + fmtShort(x.at) + '</time></li>';
@@ -1109,7 +1460,7 @@ service cloud.firestore {
       + '<div class="stat"><div class="k">활성 공지</div><div class="v">' + activeNotices + '<small>건</small></div></div>'
       + '<div class="stat"><div class="k">활성 쿠폰</div><div class="v">' + activeCoupons + '<small>개</small></div></div>'
       + '</div>'
-      + '<section class="card"><div class="block-head"><h2>' + listTitle + '</h2><span class="cap">행을 누르면 점검 · 업데이트 설정으로 이동합니다</span></div><div class="app-list">' + rows + '</div></section>'
+      + '<section class="card"><div class="block-head"><h2>' + listTitle + '</h2><span class="cap">앱을 누르면 그 앱의 공지 · 쿠폰 · 우편 · 점검 바로가기가 열립니다</span></div><div class="app-list folder-list">' + rowGroups + '</div></section>'
       + '<section class="card"><div class="block-head"><h2>최근 활동</h2><span class="cap">최근 ' + acts.length + '건</span></div><ul class="act-list">' + actHtml + '</ul></section>'
       + '</div>';
   }
@@ -1377,11 +1728,16 @@ service cloud.firestore {
       + '<li><b>내 UID를 admins/{uid}에 추가</b> — Authentication → Users에서 내 Google 계정 UID 복사 → Firestore → 데이터 → 컬렉션 <span class="mono">admins</span> → 문서 ID에 UID 붙여넣기 → 필드 <span class="mono">email</span>=dkrlwmf123@gmail.com, <span class="mono">role</span>=owner, <span class="mono">active</span>=true 저장</li>'
       + '<li><b>API 키 도메인 제한 걸기</b> — Google Cloud Console → API 및 서비스 → 사용자 인증 정보 → 브라우저 키(총무 회비장부 웹 REST) → HTTP 리퍼러에 <span class="mono">https://qhdrmsdl-94.github.io/*</span> 추가</li>'
       + '</ol></section>';
-    var hero = '<section class="card"><div class="block-head"><h2>운영자 계정</h2><span class="status-badge static" data-mode="' + state.mode + '"><span class="dot"></span>' + STATUS_LABEL[state.mode] + '</span></div>'
+    var dmSec = displayMode();
+    var syncLine = (state.mode === 'connected' && state.sync && state.sync.at)
+      ? '<p class="cap" style="margin-top:8px">마지막 실서버 동기화 ' + esc(fmtDateTime(state.sync.at)) + ' · 공지 ' + state.sync.counts.notices + '건 · 쿠폰 ' + state.sync.counts.coupons + '개 · 우편 ' + state.sync.counts.mails + '건 · 설정 ' + state.sync.counts.configs + '개</p>'
+      : (dmSec === 'error' ? '<p class="cap" style="margin-top:8px;color:var(--danger)">' + esc(state.connError || '연결 오류') + '</p>' : '');
+    var hero = '<section class="card"><div class="block-head"><h2>운영자 계정</h2><span class="status-badge static" data-mode="' + dmSec + '"><span class="dot"></span>' + STATUS_LABEL[dmSec] + '</span></div>'
       + '<div class="email-big">dkrlwmf123@gmail.com</div>'
       + '<p class="body-text" style="margin-top:6px;color:var(--quiet)">이 Google 계정의 UID를 <span class="mono">admins/{uid}</span> 문서로 등록하면 6개 앱의 운영자가 됩니다. 비밀번호나 비공개 키는 어디에도 넣지 않습니다.</p>'
+      + syncLine
       + '<div class="btn-row" style="margin-top:12px"><button class="btn primary" type="button" data-action="open-connect">' + icon('cloud', 18) + '서버 연결 설정</button>'
-      + (connected ? '<button class="btn" type="button" data-action="fb-signout">연결 해제</button>' : '') + '</div></section>';
+      + (connected ? '<button class="btn" type="button" data-action="fb-retry">' + icon('cloud', 18) + '지금 다시 동기화</button><button class="btn" type="button" data-action="fb-signout">연결 해제</button>' : '') + '</div></section>';
     var uidForm = '<section class="card"><div class="block-head"><h2>내 Google UID 메모</h2><span class="cap">로컬 저장</span></div>'
       + '<form data-form="uid"><div class="field"><label for="uid-input">운영자 UID</label><input id="uid-input" type="text" placeholder="Google 계정 UID 28자" value="' + esc(uidVal) + '" autocomplete="off" spellcheck="false"><span class="hint">실서버 연결 시 자동으로 채워집니다. 여기 저장한 값은 이 기기에 메모용으로만 남습니다.</span></div>'
       + '<div class="form-actions"><button class="btn primary" type="submit">UID 저장</button></div></form></section>';
@@ -1442,21 +1798,42 @@ service cloud.firestore {
       return;
     }
     if (state.modal !== 'connect') { root.hidden = true; root.innerHTML = ''; return; }
-    var mode = state.mode;
+    var mode = displayMode();
     var desc = mode === 'local' ? '지금은 이 기기의 로컬 저장소에만 저장합니다. 앱 서버에는 아직 반영되지 않습니다.'
+      : mode === 'checking' ? '저장된 Google 로그인 세션을 확인하고 실서버 최신 데이터를 불러오는 중입니다…'
       : mode === 'waiting' ? '실서버 연결 대기 상태입니다. 지금 저장한 내용은 이 기기의 로컬 저장소에 보관되고, 연결이 끝나면 실서버에 저장됩니다.'
+      : mode === 'error' ? '실서버 연결에 문제가 있습니다. 아래 오류 내용을 확인한 뒤 다시 시도해 주세요.'
       : '실서버에 연결되었습니다. 모든 변경이 Firestore에 바로 저장됩니다.';
+    var sync = state.sync;
+    var syncKv = '';
+    if (mode === 'connected' && state.connected) {
+      syncKv = '<div class="kv"><span><b>UID</b> <span class="mono">' + esc(state.connected.uid) + '</span></span><span><b>계정</b> ' + esc(state.connected.email || '') + '</span>'
+        + '<span><b>마지막 실서버 동기화</b> ' + (sync && sync.at ? esc(fmtDateTime(sync.at) + ':' + pad2(new Date(sync.at).getSeconds())) : '—') + '</span>'
+        + (sync ? '<span><b>실서버 문서 수</b> 공지 ' + sync.counts.notices + '건 · 쿠폰 ' + sync.counts.coupons + '개 · 우편 ' + sync.counts.mails + '건 · 설정 ' + sync.counts.configs + '개' + (sync.partial ? ' <b>· 일부 실패</b>' : '') + '</span>' : '')
+        + '</div>';
+    }
     var body = '';
     if (mode === 'waiting') {
       body += '<div class="kv"><span>실서버 연결은 <b>노트북 브라우저</b>에서 <span class="mono">https://qhdrmsdl-94.github.io/admin-console/</span> 를 열고 Google 계정 <b>dkrlwmf123@gmail.com</b> 으로 로그인하면 됩니다. 미니앱 화면은 오프라인이어도 로컬 데모로 동작합니다.</span></div>'
         + '<button class="btn primary block" type="button" data-action="fb-connect">' + icon('cloud', 18) + 'Google 계정으로 연결 시작</button>'
         + '<span class="hint">연결 전에 ADMIN-SETUP.md 4단계(Google 로그인 · 규칙 게시 · admins/{uid} · API 키 제한)를 먼저 끝내 주세요.</span>';
     } else if (mode === 'connected' && state.connected) {
-      body += '<div class="kv"><span><b>UID</b> <span class="mono">' + esc(state.connected.uid) + '</span></span><span><b>계정</b> ' + esc(state.connected.email || '') + '</span></div>'
-        + '<button class="btn block" type="button" data-action="fb-signout">연결 해제</button>';
+      body += syncKv
+        + '<button class="btn primary block" type="button" data-action="fb-retry">' + icon('cloud', 18) + '지금 다시 동기화</button>'
+        + '<button class="btn block" type="button" data-action="fb-signout">연결 해제 (로그아웃)</button>';
+    } else if (mode === 'error') {
+      body += '<div class="kv"><span><b>오류</b> ' + esc(state.connError || '실서버 요청 실패') + '</span>'
+        + (sync && sync.at ? '<span><b>마지막 동기화</b> ' + esc(fmtDateTime(sync.at)) + ' · 공지 ' + sync.counts.notices + ' · 쿠폰 ' + sync.counts.coupons + ' · 우편 ' + sync.counts.mails + '</span>' : '')
+        + '</div>'
+        + '<button class="btn primary block" type="button" data-action="fb-retry">' + icon('cloud', 18) + '다시 시도</button>'
+        + '<button class="btn block" type="button" data-action="fb-connect">Google 계정으로 다시 연결</button>'
+        + '<button class="btn block" type="button" data-action="mode-local">로컬 데모로 전환</button>';
+    } else if (mode === 'checking') {
+      body += '<div class="kv"><span>이전 Google 로그인 세션을 자동으로 복원하고 실서버 데이터를 불러오는 중입니다. 잠시만 기다려 주세요.</span></div>';
     } else {
       body += '<span class="hint">로컬 데모 모드에서는 이 기기의 저장소에만 보관합니다. 실서버 Firebase에 연결하려면 <b>실서버 Firebase 연결 대기</b>를 선택하세요.</span>';
     }
+    var lockSeg = (mode === 'connected' || mode === 'checking');
     root.hidden = false;
     root.innerHTML = '<div class="modal-backdrop" data-action="modal-close"></div>'
       + '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle" tabindex="-1">'
@@ -1464,7 +1841,7 @@ service cloud.firestore {
       + '<span class="status-badge static" data-mode="' + mode + '" style="align-self:flex-start"><span class="dot"></span>' + STATUS_LABEL[mode] + '</span>'
       + '<p class="body-text">' + desc + '</p>'
       + '<div class="kv"><span><b>프로젝트</b> gongsu-calc-518113</span><span><b>Firestore</b> 서울 (asia-northeast3) · Spark 무료</span><span><b>실서버 콘솔</b> https://qhdrmsdl-94.github.io/admin-console/</span></div>'
-      + '<div class="seg" role="group" aria-label="연결 모드"><button type="button" data-action="mode-local" aria-pressed="' + (mode === 'local') + '"' + (mode === 'connected' ? ' disabled' : '') + '>로컬 데모 모드</button><button type="button" data-action="mode-waiting" aria-pressed="' + (mode !== 'local') + '"' + (mode === 'connected' ? ' disabled' : '') + '>실서버 Firebase 연결 대기</button></div>'
+      + '<div class="seg" role="group" aria-label="연결 모드"><button type="button" data-action="mode-local" aria-pressed="' + (mode === 'local') + '"' + (lockSeg ? ' disabled' : '') + '>로컬 데모 모드</button><button type="button" data-action="mode-waiting" aria-pressed="' + (mode !== 'local') + '"' + (lockSeg ? ' disabled' : '') + '>실서버 Firebase 연결 대기</button></div>'
       + body + '</div>';
   }
 
@@ -1900,6 +2277,7 @@ service cloud.firestore {
         state.folders[c] = state.folders[c] === false;
         saveFolders();
         renderChrome();
+        applyFolderDOM(c);
       })(); break;
       case 'open-add-app': state.appDraft = defaultAppDraft(); state.modal = 'add-app'; render(); focusModal(); break;
       case 'addapp-cat': captureAddAppDOM(); state.appDraft.cat = (v === 'game') ? 'game' : 'life'; render(); focusModal(); break;
@@ -1912,10 +2290,21 @@ service cloud.firestore {
       case 'theme-toggle': toggleTheme(); break;
       case 'open-connect': state.modal = 'connect'; state.appDraft = null; render(); focusModal(); break;
       case 'modal-close': state.modal = null; state.appDraft = null; render(); break;
-      case 'mode-local': if (state.mode !== 'connected') { state.mode = 'local'; state.connected = null; render(); } break;
-      case 'mode-waiting': if (state.mode !== 'connected') { state.mode = 'waiting'; render(); } break;
+      case 'mode-local': (function () {
+        /* 사용자가 직접 로컬 데모 모드로 전환한 경우에만 자동 로그인 플래그와 세션을 정리 */
+        if (state.mode === 'connected' && !state.connError) return;
+        var hadFlag = authFlagOn();
+        state.mode = 'local'; state.connected = null; state.connError = ''; state.sync = null;
+        if (hadFlag) {
+          try { localStorage.removeItem(AUTH_FLAG_KEY); } catch (e) {}
+          try { if (window.firebase && window.firebase.auth) window.firebase.auth().signOut(); } catch (e) {}
+        }
+        render();
+      })(); break;
+      case 'mode-waiting': if (state.mode !== 'connected' && state.mode !== 'checking') { state.mode = 'waiting'; state.connError = ''; render(); } break;
       case 'fb-connect': fbConnect(); break;
       case 'fb-signout': fbSignout(); break;
+      case 'fb-retry': fbRetry(); break;
       case 'confirm-cancel': state.confirm = ''; render(); break;
 
       case 'notice-type': captureNoticeDOM(); state.noticeDraft.type = v; render(); break;
@@ -2038,20 +2427,24 @@ service cloud.firestore {
     state.couponDraft = defaultCouponDraft(state.appId); state.couponDraft.appId = state.appId;
     state.mailDraft = defaultMailDraft(state.appId); state.mailDraft.appId = state.appId;
     bindEvents();
+    /* 이전에 Google 로그인으로 실서버에 연결했던 기기라면 첫 렌더부터 '연결 확인 중…'으로 시작해 '로컬 데모 모드'가 번쩍이지 않게 합니다. */
+    if (authFlagOn()) { state.mode = 'checking'; state.connError = ''; }
     render();
+    if (state.mode === 'checking') restoreSession();
   }
 
   window.__adminConsole = {
     getState: function () {
       return {
-        view: state.view, appId: state.appId, mode: state.mode, modal: state.modal || null,
+        view: state.view, appId: state.appId, mode: state.mode, displayMode: displayMode(), modal: state.modal || null,
         theme: document.documentElement.getAttribute('data-theme'),
         noticeDraft: state.noticeDraft, couponDraft: state.couponDraft, mailDraft: state.mailDraft,
         settingsDraft: state.settingsDraft, adminUid: state.adminUid, noticeFilter: state.noticeFilter,
         catFilter: state.catFilter,
         folders: { game: state.folders.game !== false, life: state.folders.life !== false },
         appCount: APPS.length,
-        customApps: APPS.filter(function (a) { return a.custom; }).map(function (a) { return a.id; })
+        customApps: APPS.filter(function (a) { return a.custom; }).map(function (a) { return a.id; }),
+        sync: state.sync, connError: state.connError
       };
     },
     apps: function () { return APPS.slice(); },
@@ -2059,6 +2452,7 @@ service cloud.firestore {
     coupons: allCoupons,
     mails: allMails,
     config: getConfig,
+    resync: loadRemoteAll,
     rulesText: function () { return RULES_TEXT; }
   };
 
