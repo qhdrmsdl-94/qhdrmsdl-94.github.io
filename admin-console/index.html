@@ -105,8 +105,13 @@ main{padding:6px 14px calc(36px + env(safe-area-inset-bottom));min-width:0}
   main{padding:10px 0 0}
 }
 .side-label{font-size:12px;font-weight:700;color:var(--quiet);padding:10px 12px 6px}
-.side-cat{display:flex;align-items:center;gap:6px;padding:12px 12px 4px;font-size:11.5px;font-weight:800;color:var(--quiet);letter-spacing:.01em}
-.side-cat.life{margin-top:8px;border-top:1px solid var(--fill-2);padding-top:13px}
+.side-cat{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:8px 12px 4px;border:0;border-radius:10px;background:transparent;font:inherit;font-size:11.5px;font-weight:800;color:var(--quiet);letter-spacing:.01em;text-align:left;cursor:pointer;transition:background .15s}
+.side-cat:hover{background:var(--fill)}
+.side-cat::after{content:"";width:7px;height:7px;margin-left:auto;flex:none;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);opacity:.7;transition:transform .15s ease-out}
+.side-cat[aria-expanded="false"]::after{transform:rotate(-45deg)}
+.side-cat.life{margin-top:8px;border-top:1px solid var(--fill-2);padding-top:13px;border-radius:0 0 10px 10px}
+.side-add{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:44px;margin-top:12px;padding:0 12px;border:1.5px dashed var(--fill-2);border-radius:12px;background:transparent;color:var(--key-ink);font-size:13px;font-weight:700;transition:background .15s,border-color .15s}
+.side-add:hover{background:var(--key-soft);border-color:var(--key)}
 .side-app,.side-tab{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:7px 12px;border:0;border-radius:12px;background:transparent;color:var(--text);text-align:left;transition:background .15s}
 .side-app:hover,.side-tab:hover{background:var(--fill)}
 .side-app[aria-pressed="true"],.side-tab[aria-current="page"]{background:var(--key-soft);color:var(--key-ink)}
@@ -146,6 +151,29 @@ main{padding:6px 14px calc(36px + env(safe-area-inset-bottom));min-width:0}
 .tag.warn{background:var(--warn-soft);color:var(--warn)}
 .tag.danger{background:var(--danger-soft);color:var(--danger)}
 .tag.key{background:var(--key-soft);color:var(--key-ink)}
+.status-pill{padding:4px 11px 4px 9px;font-size:12px;font-weight:800;letter-spacing:.01em}
+.status-pill .dot{width:7px;height:7px}
+/* 선택 앱 컨텍스트 바 (앱 직행 뷰) */
+.app-ctx{display:flex;flex-direction:column;gap:10px;padding:13px 14px;margin:0 0 12px;border-radius:18px;background:var(--card);border:1px solid var(--fill-2);box-shadow:inset 4px 0 0 var(--c,var(--key))}
+.app-ctx-main{display:flex;align-items:center;gap:10px;min-width:0}
+.app-ctx .app-dot{width:12px;height:12px}
+.app-ctx-id{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.35}
+.app-ctx-badge{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:800;letter-spacing:-.01em}
+.app-ctx-badge .ctx-sep{color:var(--faint);font-weight:600}
+.app-ctx-name{font-size:12px;color:var(--quiet);font-weight:600;overflow-wrap:anywhere}
+.app-ctx-nav{display:flex;gap:6px;flex-wrap:wrap}
+.ctx-shortcut{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 13px;border:0;border-radius:999px;background:var(--fill);color:var(--text);font-size:12.5px;font-weight:700;white-space:nowrap;transition:background .15s}
+.ctx-shortcut .ic{width:15px;height:15px}
+.ctx-shortcut[aria-current="page"]{background:var(--key-soft);color:var(--key-ink);font-weight:800}
+@media (min-width:900px){.app-ctx{flex-direction:row;align-items:center;justify-content:space-between;gap:14px}}
+.view-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.view-head-row .view-head{flex:1 1 210px;min-width:0}
+.add-app-btn{flex:none}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatch{width:44px;height:44px;padding:0;border:2px solid var(--fill-2);border-radius:50%;background:var(--card);display:grid;place-items:center}
+.swatch i{display:block;width:24px;height:24px;border-radius:50%}
+.swatch[aria-pressed="true"]{border-color:var(--text)}
+.swatch[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--key)}
 .body-text{margin:0;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .hint{font-size:11.5px;color:var(--quiet);line-height:1.45}
 
@@ -278,7 +306,7 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
     </span>
     <div class="brand-text">
       <strong>통합 운영자 콘솔</strong>
-      <span>앱 6종 · GM</span>
+      <span id="brandSub">앱 6종 · GM</span>
     </div>
   </div>
   <div class="top-actions">
@@ -489,7 +517,8 @@ service cloud.firestore {
   'use strict';
 
   /* ════════════════ 상수 ════════════════ */
-  var APPS = [
+  /* 기본 내장 6종 앱 — 삭제 보호 (사용자가 추가한 맞춤 앱만 삭제 가능) */
+  var BUILTIN_APPS = [
     { id: 'gongsu',     name: '공수계산기',               chip: '공수계산기', pkg: 'com.bongwi.gongsu',     kind: 'field',  cat: 'life', version: '1.6' },
     { id: 'sitepro',    name: '현장 반장·차장 프로 계산기', chip: '현장프로',   pkg: 'com.bongwi.sitepro',    kind: 'field',  cat: 'life', version: '1.3' },
     { id: 'cadviewer',  name: '형틀 도면 뷰어',            chip: '도면뷰어',   pkg: 'com.bongwi.cadviewer',  kind: 'field',  cat: 'life', version: '1.11' },
@@ -497,6 +526,28 @@ service cloud.firestore {
     { id: 'pixeldawn',  name: '픽셀 여명: 루멘 크로니클',  chip: '픽셀여명',   pkg: '',                      kind: 'game',   cat: 'game', version: '0.5.4' },
     { id: 'makpiai',    name: '막피 크로니클: AI 전장',    chip: '막피',       pkg: '',                      kind: 'game',   cat: 'game', version: '0.3.0' }
   ];
+  var APP_COLORS = ['#2563EB', '#7C3AED', '#D1264A', '#EA580C', '#16A34A', '#0E857D', '#DB2777', '#64748B'];
+  var DEFAULT_GAME_REWARDS = [
+    { t: 'diamond', l: '다이아' }, { t: 'gold', l: '골드' }, { t: 'ticket', l: '소환권' }
+  ];
+  /* 사용자가 '+ 새 앱 추가'로 등록한 맞춤 앱 (localStorage ac.customApps) 불러오기 */
+  function loadCustomApps() {
+    var list = lsGet('ac.customApps', []);
+    var out = [];
+    if (!Array.isArray(list)) return out;
+    list.forEach(function (x) {
+      if (!x || typeof x.id !== 'string' || !/^[a-z][a-z0-9]{1,15}$/.test(x.id)) return;
+      if (x.id === 'all' || BUILTIN_APPS.some(function (b) { return b.id === x.id; })) return;
+      var cat = x.cat === 'game' ? 'game' : 'life';
+      out.push({
+        id: x.id, name: String(x.name || x.id), chip: String(x.chip || x.name || x.id), pkg: String(x.pkg || ''),
+        kind: cat === 'game' ? 'game' : 'field', cat: cat, version: String(x.version || '1.0'),
+        color: /^#[0-9a-fA-F]{6}$/.test(x.color || '') ? x.color : APP_COLORS[0], custom: true
+      });
+    });
+    return out;
+  }
+  var APPS = BUILTIN_APPS.concat(loadCustomApps());
   var TABS = [
     { id: 'dashboard', label: '대시보드',        short: '요약', icon: 'grid' },
     { id: 'notices',   label: '공지 · 패치노트',  short: '공지', icon: 'megaphone' },
@@ -550,7 +601,29 @@ service cloud.firestore {
   function appById(id) { for (var i = 0; i < APPS.length; i++) if (APPS[i].id === id) return APPS[i]; return null; }
   function tabById(id) { for (var i = 0; i < TABS.length; i++) if (TABS[i].id === id) return TABS[i]; return null; }
   function isGame(id) { var a = appById(id); return !!(a && a.kind === 'game'); }
-  function roleLabel(a) { return a.kind === 'game' ? '게임' : (a.kind === 'ledger' ? '모임 장부' : '현장 앱'); }
+  function isCustomApp(id) { var a = appById(id); return !!(a && a.custom); }
+  function roleLabel(a) { if (a.custom) return a.cat === 'game' ? '게임' : '생활 앱'; return a.kind === 'game' ? '게임' : (a.kind === 'ledger' ? '모임 장부' : '현장 앱'); }
+  function shortName(a) { return String(a.name || '').split(':')[0].trim() || a.chip || a.id; }
+  function rewardsFor(appId) { return REWARDS[appId] || DEFAULT_GAME_REWARDS; }
+  function allTargetLabel() { return APPS.length === BUILTIN_APPS.length ? '전체 앱 (6종)' : '전체 앱 (' + APPS.length + '종)'; }
+  function gameListText() {
+    var gl = appsForCat('game');
+    return '게임 ' + gl.length + '종(' + gl.map(shortName).join(' · ') + ')';
+  }
+  function saveCustomApps() {
+    var list = APPS.filter(function (a) { return a.custom; }).map(function (a) {
+      return { id: a.id, name: a.name, chip: a.chip, pkg: a.pkg, cat: a.cat, version: a.version, color: a.color };
+    });
+    lsSet('ac.customApps', list);
+    // [Firebase 동기화 훅] 실서버 연결 모드에서 apps/{appId}/meta 문서로 맞춤 앱 정의를 동기화할 자리입니다.
+    // 지금은 이 기기 localStorage 전용 — 동기화하려면 firestore.rules의 validAppId 목록에 앱 ID를 추가해야 합니다.
+  }
+  function applyCustomColors() {
+    var el = document.getElementById('customAppColors');
+    if (!el) { el = document.createElement('style'); el.id = 'customAppColors'; document.head.appendChild(el); }
+    el.textContent = APPS.filter(function (a) { return a.custom; }).map(function (a) { return '.appc-' + a.id + '{--c:' + a.color + '}'; }).join('\n');
+  }
+  function saveFolders() { lsSet('ac.folders', { game: state.folders.game !== false, life: state.folders.life !== false }); }
   function catOfApp(id) { var a = appById(id); return (a && a.cat === 'game') ? 'game' : 'life'; }
   function appsForCat(cat) { if (cat === 'game' || cat === 'life') return APPS.filter(function (a) { return a.cat === cat; }); return APPS.slice(); }
   function catMeta(cat) {
@@ -591,6 +664,15 @@ service cloud.firestore {
     return days <= 0 ? 'D-day' : 'D-' + days;
   }
   function uid(p) { return p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  /* 📢 상단 메가폰 동시 발송 — 표시 시간(초). 1분/2분/3분, 기본 2분(120초) */
+  function durationSec(v) { var n = Math.floor(+v || 0); return (n === 60 || n === 120 || n === 180) ? n : 120; }
+  function durLabel(sec) { return Math.max(1, Math.round(durationSec(sec) / 60)) + '분'; }
+  function megaDurSegHTML(action, cur, id) {
+    return '<div class="seg" id="' + id + '" role="group" aria-label="메가폰 표시 시간">' + [[60, '1분'], [120, '2분'], [180, '3분']].map(function (x) {
+      return '<button type="button" data-action="' + action + '" data-v="' + x[0] + '" aria-pressed="' + (durationSec(cur) === x[0]) + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function megaFieldsNotice(n) { return n.megaphone ? '<span class="tag warn"><span class="dot"></span>📢 메가폰 ' + durLabel(n.durationSec) + '</span>' : ''; }
 
   /* ════════════════ 저장소 ════════════════ */
   function lsGet(key, fallback) {
@@ -630,7 +712,7 @@ service cloud.firestore {
     var c = 0; allCoupons().forEach(function (x) { if (x.appId === appId && couponStatus(x) === 'active') c++; }); return c;
   }
   function rewardLabel(appId, type) {
-    var list = REWARDS[appId] || [];
+    var list = rewardsFor(appId);
     for (var i = 0; i < list.length; i++) if (list[i].t === type) return list[i].l;
     return type;
   }
@@ -656,11 +738,13 @@ service cloud.firestore {
   var state = {
     view: 'dashboard', appId: 'gongsu', mode: 'local', connected: null, modal: null, catFilter: 'all',
     adminUid: '', confirm: '', noticeFilter: 'app',
+    folders: { game: true, life: true }, appDraft: null,
     noticeDraft: null, couponDraft: null, mailDraft: null, settingsDraft: null
   };
-  function defaultReward(appId) { return { type: appId === 'makpiai' ? 'diamond' : 'diamonds', n: 100 }; }
-  function defaultNoticeDraft(appId) { return { target: appId || state.appId, type: 'notice', title: '', version: '', body: '', pinned: false, editingId: null }; }
-  function defaultCouponDraft(appId) { return { code: '', rewards: [defaultReward(appId)], expires: '', useLimit: '100', note: '', editingId: null }; }
+  function defaultAppDraft() { return { name: '', id: '', pkg: '', cat: 'life', version: '1.0', color: APP_COLORS[0] }; }
+  function defaultReward(appId) { var rw = rewardsFor(appId); return { type: rw[0] ? rw[0].t : 'diamond', n: 100 }; }
+  function defaultNoticeDraft(appId) { return { target: appId || state.appId, type: 'notice', title: '', version: '', body: '', pinned: false, megaphone: false, duration: 120, editingId: null }; }
+  function defaultCouponDraft(appId) { return { code: '', rewards: [defaultReward(appId)], expires: '', useLimit: '100', note: '', megaphone: false, duration: 120, editingId: null }; }
   function defaultMailDraft(appId) { return { title: '', body: '', rewards: [defaultReward(appId)], when: 'now', scheduledAt: '' }; }
   function ensureSettingsDraft() {
     if (!state.settingsDraft || state.settingsDraft.appId !== state.appId) {
@@ -753,9 +837,13 @@ service cloud.firestore {
   function remoteDelete(collPath, docId) {
     return fsRequest('DELETE', collPath + '/' + encodeURIComponent(docId));
   }
+  /* 내장 6종 앱만 실서버 미러링 대상 (맞춤 앱은 [Firebase 동기화 훅] 자리 — validAppId 추가 후 연결) */
+  function remoteSyncable(appId) { var a = appById(appId); return !!(a && !a.custom); }
   function remoteNotice(rec, del) {
     if (state.mode !== 'connected') return;
-    var targets = rec.appId === 'all' ? APPS.map(function (a) { return a.id; }) : [rec.appId];
+    var targets = rec.appId === 'all'
+      ? APPS.filter(function (a) { return !a.custom; }).map(function (a) { return a.id; })
+      : (remoteSyncable(rec.appId) ? [rec.appId] : []);
     targets.forEach(function (tid) {
       var p = 'apps/' + tid + '/notices';
       var op = del ? remoteDelete(p, rec.id) : remoteSave(p, rec.id, Object.assign({}, rec, { appId: tid, allApps: rec.appId === 'all' }));
@@ -763,19 +851,19 @@ service cloud.firestore {
     });
   }
   function remoteCoupon(rec, del) {
-    if (state.mode !== 'connected') return;
+    if (state.mode !== 'connected' || !remoteSyncable(rec.appId)) return;
     var p = 'apps/' + rec.appId + '/coupons';
     var op = del ? remoteDelete(p, rec.code) : remoteSave(p, rec.code, rec);
     op.catch(function (e) { toast('실서버 저장 실패: ' + e.message, 'err'); });
   }
   function remoteMail(rec, del) {
-    if (state.mode !== 'connected') return;
+    if (state.mode !== 'connected' || !remoteSyncable(rec.appId)) return;
     var p = 'apps/' + rec.appId + '/mail_broadcasts';
     var op = del ? remoteDelete(p, rec.id) : remoteSave(p, rec.id, rec);
     op.catch(function (e) { toast('실서버 저장 실패: ' + e.message, 'err'); });
   }
   function remoteConfig(appId, cfg) {
-    if (state.mode !== 'connected') return;
+    if (state.mode !== 'connected' || !remoteSyncable(appId)) return;
     remoteSave('apps/' + appId + '/config', 'runtime', cfg).catch(function (e) { toast('실서버 저장 실패: ' + e.message, 'err'); });
   }
   function loadScript(src) {
@@ -918,6 +1006,8 @@ service cloud.firestore {
       tb.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon', 20);
       tb.setAttribute('aria-label', theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환');
     }
+    var bs = document.getElementById('brandSub');
+    if (bs) bs.textContent = '앱 ' + APPS.length + '종 · GM';
     var chips = document.getElementById('appChips');
     if (chips) {
       var chipBtn = function (a) {
@@ -952,17 +1042,24 @@ service cloud.firestore {
     if (side) {
       var sideAppBtn = function (a) {
         var cfg = getConfig(a.id);
-        return '<button class="side-app appc-' + a.id + '" type="button" data-action="switch-app" data-app="' + a.id + '" aria-pressed="' + (a.id === state.appId) + '" data-maint="' + (cfg.maintenance ? 1 : 0) + '"><span class="app-dot"></span><span class="side-nm"><strong>' + esc(a.name) + '</strong><span class="cap">' + roleLabel(a) + ' · v' + esc(a.version) + '</span></span><span class="maint-flag" aria-hidden="true"></span></button>';
+        var col = a.cat === 'game' ? 'game' : 'life';
+        var collapsed = state.folders[col] === false;
+        return '<button class="side-app appc-' + a.id + '" type="button" data-action="switch-app" data-app="' + a.id + '" aria-pressed="' + (a.id === state.appId) + '" data-maint="' + (cfg.maintenance ? 1 : 0) + '"' + (collapsed ? ' hidden' : '') + '><span class="app-dot"></span><span class="side-nm"><strong>' + esc(a.name) + '</strong><span class="cap">' + roleLabel(a) + ' · v' + esc(a.version) + '</span></span><span class="maint-flag" aria-hidden="true"></span></button>';
       };
-      side.innerHTML = '<div class="side-label">앱 6종</div>'
+      var folderBtn = function (c) {
+        var list = appsForCat(c);
+        var open = state.folders[c] !== false;
+        return '<button class="side-cat ' + c + '" type="button" data-action="toggle-folder" data-cat="' + c + '" aria-expanded="' + (open ? 'true' : 'false') + '" title="' + (open ? '폴더 접기' : '폴더 펼치기') + '" aria-label="' + catMeta(c).label + ' 폴더 ' + (open ? '접기' : '펼치기') + '">' + catMeta(c).label + ' (' + list.length + ')' + '</button>';
+      };
+      side.innerHTML = '<div class="side-label">앱 ' + APPS.length + '종</div>'
         + ['game', 'life'].map(function (c) {
-            var list = appsForCat(c);
-            return '<div class="side-cat ' + c + '">' + catMeta(c).label + ' (' + list.length + ')</div>' + list.map(sideAppBtn).join('');
+            return folderBtn(c) + appsForCat(c).map(sideAppBtn).join('');
           }).join('')
         + '<div class="side-label">운영 메뉴</div>'
         + TABS.map(function (t) {
           return '<button class="side-tab" type="button" data-action="set-view" data-view="' + t.id + '" aria-current="' + (t.id === state.view ? 'page' : 'false') + '">' + icon(t.icon, 19) + '<span>' + t.label + '</span></button>';
         }).join('')
+        + '<button class="side-add" type="button" data-action="open-add-app" aria-haspopup="dialog">' + icon('plus', 16) + '<span>새 앱 추가</span></button>'
         + '<div class="side-foot">프로젝트 gongsu-calc-518113<br>Firestore 서울 · Spark 무료</div>';
     }
   }
@@ -984,11 +1081,12 @@ service cloud.firestore {
       var cfg = getConfig(a.id);
       var nc = activeNoticeCount(a.id);
       var cc = activeCouponCount(a.id);
-      var sub = a.pkg ? (a.pkg + ' · ' + roleLabel(a)) : '모바일 게임';
+      var sub = a.pkg ? (a.pkg + ' · ' + roleLabel(a)) : (a.cat === 'game' ? '모바일 게임' : roleLabel(a));
       return '<button class="app-row appc-' + a.id + '" type="button" data-action="open-app-settings" data-app="' + a.id + '">'
         + '<span class="app-id"><span class="app-dot"></span><span class="app-nm"><strong>' + esc(a.name) + '</strong><span class="cap">' + esc(sub) + '</span></span></span>'
         + '<span class="app-metrics"><span class="tag">v' + esc(a.version) + '</span>'
-        + (cfg.maintenance ? '<span class="tag warn"><span class="dot"></span>점검 중</span>' : '<span class="tag ok"><span class="dot"></span>정상</span>')
+        + (a.custom ? '<span class="tag key">맞춤</span>' : '')
+        + (cfg.maintenance ? '<span class="tag warn status-pill"><span class="dot"></span>점검 중</span>' : '<span class="tag ok status-pill"><span class="dot"></span>정상</span>')
         + '<span class="metric">공지 <strong>' + nc + '</strong></span><span class="metric">쿠폰 <strong>' + (cc === null ? '—' : cc) + '</strong></span></span></button>';
     }).join('');
     var actHtml = acts.length ? acts.map(function (x) {
@@ -996,11 +1094,12 @@ service cloud.firestore {
     }).join('') : '<li class="act"><span>아직 기록이 없습니다. 공지를 발행하거나 설정을 저장하면 여기에 표시됩니다.</span></li>';
     var cm = catMeta(cat);
     var lead = cat === 'all'
-      ? '앱 6종의 현재 버전 · 점검 여부 · 활성 공지 · 활성 쿠폰을 한눈에 봅니다.'
+      ? '앱 ' + APPS.length + '종의 현재 버전 · 점검 여부 · 활성 공지 · 활성 쿠폰을 한눈에 봅니다.'
       : (cm.label + ' 앱 ' + list.length + '종의 현재 버전 · 점검 여부 · 활성 공지' + (cat === 'game' ? ' · 활성 쿠폰' : '') + '을 한눈에 봅니다.');
-    var listTitle = cat === 'all' ? '앱 6종 현황' : (cm.label + ' 앱 ' + list.length + '종 현황');
+    var listTitle = cat === 'all' ? '앱 ' + APPS.length + '종 현황' : (cm.label + ' 앱 ' + list.length + '종 현황');
     return '<div class="view">'
-      + '<header class="view-head"><h1>대시보드</h1><p class="lead">' + lead + '</p></header>'
+      + '<div class="view-head-row"><header class="view-head"><h1>대시보드</h1><p class="lead">' + lead + '</p></header>'
+      + '<button class="btn primary add-app-btn" type="button" data-action="open-add-app" aria-haspopup="dialog">' + icon('plus', 17) + '<span>새 앱 추가</span></button></div>'
       + catSegHTML()
       + '<div class="stats">'
       + '<div class="stat"><div class="k">운영 앱</div><div class="v">' + list.length + '<small>종</small></div></div>'
@@ -1030,6 +1129,8 @@ service cloud.firestore {
       + '<div class="item-top"><div class="tag-row">' + noticeTypeTag(n.type)
       + '<span class="tag">' + (n.appId === 'all' ? '전체 앱' : esc(app ? app.name : n.appId)) + '</span>'
       + (n.pinned ? '<span class="tag warn">고정</span>' : '')
+      + megaFieldsNotice(n)
+      + (n.couponCode ? '<span class="tag key">쿠폰 ' + esc(n.couponCode) + '</span>' : '')
       + (n.visible ? '<span class="tag ok"><span class="dot"></span>노출중</span>' : '<span class="tag">숨김</span>')
       + (n.version ? '<span class="tag">' + esc(n.version) + '</span>' : '')
       + '</div><span class="cap">' + fmtShort(n.updatedAt || n.createdAt) + '</span></div>'
@@ -1049,7 +1150,7 @@ service cloud.firestore {
     });
     var list = state.noticeFilter === 'all' ? all : all.filter(function (n) { return noticeMatchesApp(n, state.appId); });
     if (state.catFilter !== 'all') list = list.filter(function (n) { return n.appId === 'all' || catOfApp(n.appId) === state.catFilter; });
-    var targetOpts = '<option value="all"' + (d.target === 'all' ? ' selected' : '') + '>전체 앱 (6종)</option>'
+    var targetOpts = '<option value="all"' + (d.target === 'all' ? ' selected' : '') + '>' + allTargetLabel() + '</option>'
       + ['game', 'life'].map(function (c) {
           var catApps = appsForCat(c);
           return '<optgroup label="' + catMeta(c).label + ' (' + catApps.length + ')">'
@@ -1073,6 +1174,8 @@ service cloud.firestore {
       + '<div class="field"><label for="n-version">버전 태그 <span class="opt">(선택)</span></label><input id="n-version" type="text" maxlength="20" placeholder="예: v0.5.4" value="' + esc(d.version) + '" autocomplete="off"></div>'
       + '<div class="field"><label for="n-body">내용</label><textarea id="n-body" rows="4" maxlength="2000" placeholder="앱 이용자에게 보여 줄 내용을 입력하세요.">' + esc(d.body) + '</textarea></div>'
       + '<label class="sw"><input type="checkbox" id="n-pinned"' + (d.pinned ? ' checked' : '') + '><span class="track"></span><span>상단 고정</span></label>'
+      + '<label class="sw"><input type="checkbox" id="n-mega"' + (d.megaphone ? ' checked' : '') + '><span class="track"></span><span>📢 상단 메가폰 동시 발송</span></label>'
+      + (d.megaphone ? '<div class="field"><span class="lbl">메가폰 표시 시간</span>' + megaDurSegHTML('notice-mega-dur', d.duration, 'n-mega-dur') + '<span class="hint">발행한 공지가 앱 상단 메가폰에 지정한 시간 동안 표시됩니다. (type: notice 유지 · megaphone: true · durationSec 저장)</span></div>' : '')
       + '<p class="form-err" id="noticeErr" role="alert" hidden></p>'
       + '<div class="form-actions"><button class="btn primary" type="submit">' + (editing ? '수정 저장' : '발행') + '</button>'
       + (editing ? '<button class="btn" type="button" data-action="notice-cancel-edit">취소</button>' : '') + '</div>'
@@ -1089,19 +1192,21 @@ service cloud.firestore {
     var a = appById(state.appId);
     var actWord = isCoupon ? '쿠폰을 발급' : '우편을 발송';
     var targetWord = isCoupon ? '쿠폰 발급' : '우편 발송';
+    var lifeCount = appsForCat('life').length;
     var why = state.catFilter === 'life'
-      ? '지금 선택한 <strong>생활</strong> 앱은 게임 앱이 아닙니다. 🛠️ 생활 앱 4종에는 ' + targetWord + ' 대상이 없습니다.'
+      ? '지금 선택한 <strong>생활</strong> 앱은 게임 앱이 아닙니다. 🛠️ 생활 앱 ' + lifeCount + '종에는 ' + targetWord + ' 대상이 없습니다.'
       : '지금 선택한 앱은 <strong>' + esc(a.name) + '</strong>로 게임 앱이 아닙니다.';
     return '<div class="view">'
-      + '<header class="view-head"><h1>' + (isCoupon ? '쿠폰 발급' : '우편 전체 발송') + '</h1><p class="lead">' + (isCoupon ? '게임 2종(픽셀 여명 · 막피 크로니클) 전용 쿠폰을 발급·관리합니다.' : '게임 2종(픽셀 여명 · 막피 크로니클) 전체 유저에게 우편을 발송합니다.') + '</p></header>'
+      + '<header class="view-head"><h1>' + (isCoupon ? '쿠폰 발급' : '우편 전체 발송') + '</h1><p class="lead">' + (isCoupon ? gameListText() + ' 전용 쿠폰을 발급·관리합니다.' : gameListText() + ' 전체 유저에게 우편을 발송합니다.') + '</p></header>'
       + catSegHTML()
       + '<section class="card"><div class="block-head"><h2>게임 앱에서 사용하세요</h2></div>'
       + '<p class="body-text" style="margin-bottom:12px">' + why + ' 아래 버튼으로 게임 앱을 선택하면 ' + actWord + '할 수 있습니다.</p>'
-      + '<div class="btn-row"><button class="btn primary appc-pixeldawn" type="button" data-action="switch-app" data-app="pixeldawn"><span class="app-dot"></span>픽셀 여명</button>'
-      + '<button class="btn appc-makpiai" type="button" data-action="switch-app" data-app="makpiai"><span class="app-dot"></span>막피 크로니클</button></div></section></div>';
+      + '<div class="btn-row">' + appsForCat('game').map(function (g, i) {
+          return '<button class="btn' + (i === 0 ? ' primary' : '') + ' appc-' + g.id + '" type="button" data-action="switch-app" data-app="' + g.id + '"><span class="app-dot"></span>' + esc(shortName(g)) + '</button>';
+        }).join('') + '</div></section></div>';
   }
   function rewardRowHTML(appId, list, i, kind) {
-    var rw = REWARDS[appId] || [];
+    var rw = rewardsFor(appId);
     var r = list[i] || { type: rw[0] ? rw[0].t : '', n: '' };
     var opts = rw.map(function (o) { return '<option value="' + o.t + '"' + (o.t === r.type ? ' selected' : '') + '>' + o.l + '</option>'; }).join('');
     var pre = kind === 'mail' ? 'data-mail-reward-' : 'data-reward-';
@@ -1140,7 +1245,7 @@ service cloud.firestore {
     var coupons = allCoupons().filter(function (c) { return c.appId === a.id; }).sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); });
     var items = coupons.length ? coupons.map(couponItemHTML).join('') : '<div class="empty">' + esc(a.name) + '에 발급한 쿠폰이 없습니다.<br>새 쿠폰을 발급해 보세요.</div>';
     return '<div class="view">'
-      + '<header class="view-head"><h1>쿠폰 발급</h1><p class="lead">게임 2종(픽셀 여명 · 막피 크로니클) 전용 쿠폰을 발급·관리합니다.</p></header>'
+      + '<header class="view-head"><h1>쿠폰 발급</h1><p class="lead">' + gameListText() + ' 전용 쿠폰을 발급·관리합니다.</p></header>'
       + catSegHTML()
       + '<div class="split">'
       + '<section class="card"><div class="block-head"><h2>' + (editing ? '쿠폰 수정' : '쿠폰 발급') + ' · ' + esc(a.name) + '</h2>' + (editing ? '<span class="tag warn">수정 중</span>' : '') + '</div>'
@@ -1154,6 +1259,8 @@ service cloud.firestore {
       + '<div class="field"><label for="c-exp">만료일 <span class="opt">(비우면 무기한)</span></label><input id="c-exp" type="date" value="' + esc(d.expires) + '"></div>'
       + '<div class="field"><label for="c-limit">사용 횟수 제한</label><input id="c-limit" type="number" inputmode="numeric" min="0" step="1" value="' + esc(String(d.useLimit)) + '"><span class="hint">0을 넣으면 무제한입니다. 예: 100 → 선착순 100명</span></div>'
       + '<div class="field"><label for="c-note">메모 <span class="opt">(선택)</span></label><input id="c-note" type="text" maxlength="60" placeholder="예: 신규 유저 환영 쿠폰" value="' + esc(d.note) + '"></div>'
+      + (editing ? '' : '<label class="sw"><input type="checkbox" id="c-mega"' + (d.megaphone ? ' checked' : '') + '><span class="track"></span><span>📢 상단 메가폰 동시 발송</span></label>'
+        + (d.megaphone ? '<div class="field"><span class="lbl">메가폰 표시 시간</span>' + megaDurSegHTML('coupon-mega-dur', d.duration, 'c-mega-dur') + '<span class="hint">쿠폰 발급과 동시에 앱 상단 메가폰 공지가 함께 발행됩니다. (type: notice · megaphone: true · couponCode 저장)</span></div>' : ''))
       + '<p class="form-err" id="couponErr" role="alert" hidden></p>'
       + '<div class="form-actions"><button class="btn primary" type="submit">' + (editing ? '수정 저장' : '쿠폰 발급') + '</button>'
       + (editing ? '<button class="btn" type="button" data-action="coupon-cancel-edit">취소</button>' : '') + '</div>'
@@ -1193,7 +1300,7 @@ service cloud.firestore {
     var mails = allMails().filter(function (m) { return m.appId === a.id; }).sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); });
     var items = mails.length ? mails.map(mailItemHTML).join('') : '<div class="empty">' + esc(a.name) + '로 보낸 우편이 없습니다.<br>전체 유저 우편을 발송해 보세요.</div>';
     return '<div class="view">'
-      + '<header class="view-head"><h1>우편 전체 발송</h1><p class="lead">게임 2종(픽셀 여명 · 막피 크로니클) 전체 유저에게 우편을 발송합니다.</p></header>'
+      + '<header class="view-head"><h1>우편 전체 발송</h1><p class="lead">' + gameListText() + ' 전체 유저에게 우편을 발송합니다.</p></header>'
       + catSegHTML()
       + '<div class="split">'
       + '<section class="card"><div class="block-head"><h2>전체 우편 작성 · ' + esc(a.name) + '</h2></div>'
@@ -1240,10 +1347,20 @@ service cloud.firestore {
         + '<button class="btn sm" type="button" data-action="open-app-settings" data-app="' + x.id + '">설정 열기</button></span></div>';
     }).join('');
     var cmS = catMeta(state.catFilter);
+    var manageCard = '';
+    if (a.custom) {
+      manageCard = '<section class="card"><div class="block-head"><h2>맞춤 앱 관리</h2><span class="tag key">직접 추가한 앱</span></div>'
+        + '<p class="body-text" style="margin-bottom:12px;color:var(--quiet)">이 앱은 직접 추가한 맞춤 앱입니다. 삭제하면 사이드바 · 필터와 이 앱의 공지 · 쿠폰 · 우편 기록이 함께 정리됩니다. 기본 내장 6개 앱은 삭제 보호되어 삭제할 수 없습니다.</p>'
+        + '<div class="btn-row">'
+        + (state.confirm === 'delapp:' + a.id
+            ? '<button class="btn danger" type="button" data-action="delete-app">정말 삭제</button><button class="btn" type="button" data-action="delete-app-cancel">취소</button>'
+            : '<button class="btn danger" type="button" data-action="delete-app-ask">' + icon('trash', 17) + '앱 삭제</button>')
+        + '</div></section>';
+    }
     return '<div class="view">'
       + '<header class="view-head"><h1>앱 점검 · 업데이트 설정</h1><p class="lead">앱별 점검 모드와 최소 권장 버전, 강제 업데이트 안내를 설정합니다.</p></header>'
       + catSegHTML()
-      + formCard
+      + formCard + manageCard
       + '<section class="card"><div class="block-head"><h2>' + (state.catFilter === 'all' ? '다른 앱 점검 현황' : cmS.label + ' 앱 점검 현황') + '</h2><span class="cap">점검 상태를 한눈에 봅니다</span></div><div class="app-list">' + rows + '</div></section>'
       + '</div>';
   }
@@ -1273,9 +1390,55 @@ service cloud.firestore {
       + hero + steps + uidForm + rulesCard + '</div>';
   }
 
+  /* ════════════════ 선택 앱 컨텍스트 바 (앱 직행 뷰) ════════════════ */
+  function appCtxHTML() {
+    if (state.view === 'security') return '';
+    var a = appById(state.appId);
+    if (!a) return '';
+    var cfg = getConfig(a.id);
+    var isG = isGame(a.id);
+    var links = [['notices', '공지', 'megaphone'], ['coupons', '쿠폰', 'ticket'], ['mail', '우편', 'mail'], ['settings', '점검', 'sliders']]
+      .filter(function (x) { return isG || (x[0] !== 'coupons' && x[0] !== 'mail'); });
+    return '<div class="app-ctx appc-' + a.id + '" id="appCtx" aria-label="현재 선택 앱">'
+      + '<div class="app-ctx-main"><span class="app-dot" aria-hidden="true"></span>'
+      + '<div class="app-ctx-id"><span class="app-ctx-badge"><span class="ctx-app">' + esc(a.chip) + '</span><span class="ctx-sep" aria-hidden="true">·</span><span class="ctx-cat">' + catMeta(a.cat).label + '</span><span class="ctx-sep" aria-hidden="true">·</span>'
+      + (cfg.maintenance ? '<span class="tag warn status-pill"><span class="dot"></span>점검 중</span>' : '<span class="tag ok status-pill"><span class="dot"></span>정상</span>')
+      + '</span><span class="app-ctx-name">' + esc(a.name) + ' · v' + esc(a.version) + (a.custom ? ' · 맞춤 앱' : '') + '</span></div></div>'
+      + '<nav class="app-ctx-nav" aria-label="선택 앱 바로가기">'
+      + links.map(function (x) {
+          return '<button class="ctx-shortcut" type="button" data-action="app-goto" data-view="' + x[0] + '" aria-current="' + (state.view === x[0] ? 'page' : 'false') + '">' + icon(x[2], 15) + '<span>' + x[1] + '</span></button>';
+        }).join('')
+      + '</nav></div>';
+  }
+
   /* ════════════════ 모달 ════════════════ */
   function renderModal() {
     var root = document.getElementById('modalRoot');
+    if (state.modal === 'add-app') {
+      var ad = state.appDraft || (state.appDraft = defaultAppDraft());
+      var catBtns = [['game', '🎮 게임'], ['life', '🛠️ 생활']].map(function (c) {
+        return '<button type="button" data-action="addapp-cat" data-v="' + c[0] + '" aria-pressed="' + (ad.cat === c[0]) + '">' + c[1] + '</button>';
+      }).join('');
+      var swatches = APP_COLORS.map(function (hex, i) {
+        return '<button class="swatch" type="button" data-action="addapp-color" data-v="' + hex + '" aria-pressed="' + (ad.color === hex) + '" aria-label="색상 ' + (i + 1) + ' ' + hex + '"><i style="background:' + hex + '"></i></button>';
+      }).join('');
+      root.hidden = false;
+      root.innerHTML = '<div class="modal-backdrop" data-action="modal-close"></div>'
+        + '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle" tabindex="-1">'
+        + '<div class="sheet-head"><h2 id="mTitle">새 앱 추가</h2><button class="icon-btn" type="button" data-action="modal-close" aria-label="닫기">' + icon('x', 20) + '</button></div>'
+        + '<p class="body-text" style="color:var(--quiet)">앱을 추가하면 이 기기 저장소에 바로 저장되고, 사이드바 · 상단 필터 · 공지/쿠폰/우편 대상에 즉시 나타납니다. 기본 내장 6개 앱은 삭제 보호되며, 직접 추가한 앱만 삭제할 수 있습니다.</p>'
+        + '<form data-form="add-app" novalidate>'
+        + '<div class="field"><label for="na-name">앱 이름</label><input id="na-name" type="text" maxlength="24" placeholder="예: 별빛 레이스" value="' + esc(ad.name) + '" autocomplete="off"></div>'
+        + '<div class="field"><label for="na-id">앱 ID <span class="opt">(영문 소문자)</span></label><input id="na-id" type="text" maxlength="16" placeholder="예: starrace" value="' + esc(ad.id) + '" autocomplete="off" autocapitalize="none" spellcheck="false"><span class="hint">영문 소문자로 시작하는 영문 소문자·숫자 2~16자. 한 번 추가한 ID는 바꿀 수 없습니다.</span></div>'
+        + '<div class="field"><label for="na-pkg">패키지명 <span class="opt">(선택)</span></label><input id="na-pkg" type="text" maxlength="60" placeholder="예: com.bongwi.starrace" value="' + esc(ad.pkg) + '" autocomplete="off" autocapitalize="none" spellcheck="false"></div>'
+        + '<div class="field"><span class="lbl">카테고리</span><div class="seg" role="group" aria-label="앱 카테고리">' + catBtns + '</div></div>'
+        + '<div class="field"><label for="na-ver">버전</label><input id="na-ver" type="text" inputmode="decimal" maxlength="12" placeholder="예: 1.0" value="' + esc(ad.version) + '" autocomplete="off"></div>'
+        + '<div class="field"><span class="lbl">색상</span><div class="swatches" role="group" aria-label="앱 색상">' + swatches + '</div></div>'
+        + '<p class="form-err" id="addAppErr" role="alert" hidden></p>'
+        + '<div class="form-actions"><button class="btn primary" type="submit">' + icon('plus', 17) + '앱 추가</button><button class="btn" type="button" data-action="modal-close">취소</button></div>'
+        + '</form></div>';
+      return;
+    }
     if (state.modal !== 'connect') { root.hidden = true; root.innerHTML = ''; return; }
     var mode = state.mode;
     var desc = mode === 'local' ? '지금은 이 기기의 로컬 저장소에만 저장합니다. 앱 서버에는 아직 반영되지 않습니다.'
@@ -1314,7 +1477,7 @@ service cloud.firestore {
     else if (state.view === 'mail') html = viewMail();
     else if (state.view === 'settings') html = viewSettings();
     else html = viewSecurity();
-    main.innerHTML = html;
+    main.innerHTML = appCtxHTML() + html;
     renderModal();
     document.documentElement.setAttribute('data-view', state.view);
   }
@@ -1328,6 +1491,7 @@ service cloud.firestore {
     if ((el = document.getElementById('n-version'))) d.version = el.value;
     if ((el = document.getElementById('n-body'))) d.body = el.value;
     if ((el = document.getElementById('n-pinned'))) d.pinned = el.checked;
+    if ((el = document.getElementById('n-mega'))) d.megaphone = el.checked;
   }
   function captureRewards(attrPre, d) {
     var sels = document.querySelectorAll('[' + attrPre + 'type]');
@@ -1347,6 +1511,7 @@ service cloud.firestore {
     if ((el = document.getElementById('c-exp'))) d.expires = el.value;
     if ((el = document.getElementById('c-limit'))) d.useLimit = el.value;
     if ((el = document.getElementById('c-note'))) d.note = el.value;
+    if ((el = document.getElementById('c-mega'))) d.megaphone = el.checked;
     captureRewards('data-reward-', d);
   }
   function captureMailDOM() {
@@ -1396,16 +1561,20 @@ service cloud.firestore {
       rec = lsGet('ac.notice.' + d.editingId, null);
       if (!rec) { toast('수정할 공지를 찾을 수 없습니다', 'err'); return; }
       rec = Object.assign({}, rec, { appId: d.target, type: d.type, title: title, body: body, version: version, pinned: !!d.pinned, updatedAt: now });
+      /* 📢 메가폰: firestore.rules의 type 화이트리스트는 그대로 두고 추가 필드만 붙인다 */
+      if (d.megaphone) { rec.megaphone = true; rec.durationSec = durationSec(d.duration); if (!rec.couponCode) rec.couponCode = ''; }
+      else { delete rec.megaphone; delete rec.durationSec; delete rec.couponCode; }
       lsSet('ac.notice.' + rec.id, rec);
       remoteNotice(rec, false);
-      addActivity('공지 수정 — ' + title);
+      addActivity('공지 수정 — ' + title + (d.megaphone ? ' 📢 메가폰 ' + durLabel(rec.durationSec) : ''));
       toast('공지를 수정했습니다', 'ok');
     } else {
       rec = { id: uid('n'), appId: d.target, type: d.type, title: title, body: body, version: version, pinned: !!d.pinned, visible: true, createdAt: now, updatedAt: now };
+      if (d.megaphone) { rec.megaphone = true; rec.durationSec = durationSec(d.duration); rec.couponCode = ''; }
       lsSet('ac.notice.' + rec.id, rec);
       remoteNotice(rec, false);
-      addActivity((d.target === 'all' ? '전체 앱 ' : '') + '공지 발행 — ' + title);
-      toast((d.target === 'all' ? '전체 앱에 ' : '') + '공지를 발행했습니다', 'ok');
+      addActivity((d.target === 'all' ? '전체 앱 ' : '') + '공지 발행 — ' + title + (d.megaphone ? ' 📢 메가폰 ' + durLabel(rec.durationSec) : ''));
+      toast((d.target === 'all' ? '전체 앱에 ' : '') + (d.megaphone ? '📢 메가폰 공지를 ' : '공지를 ') + '발행했습니다', 'ok');
     }
     state.noticeDraft = defaultNoticeDraft(state.appId);
     state.confirm = '';
@@ -1414,7 +1583,7 @@ service cloud.firestore {
   function editNotice(id) {
     var n = lsGet('ac.notice.' + id, null);
     if (!n) { toast('공지를 찾을 수 없습니다', 'err'); return; }
-    state.noticeDraft = { target: n.appId, type: n.type, title: n.title || '', version: n.version || '', body: n.body || '', pinned: !!n.pinned, editingId: n.id };
+    state.noticeDraft = { target: n.appId, type: n.type, title: n.title || '', version: n.version || '', body: n.body || '', pinned: !!n.pinned, megaphone: !!n.megaphone, duration: durationSec(n.durationSec), editingId: n.id };
     state.confirm = '';
     render();
     var form = document.querySelector('[data-form="notice"]');
@@ -1440,7 +1609,7 @@ service cloud.firestore {
 
   /* ════════════════ 동작: 쿠폰 ════════════════ */
   function genCode(appId) {
-    var prefix = appId === 'makpiai' ? 'MK' : 'PD';
+    var prefix = appId === 'makpiai' ? 'MK' : (appId === 'pixeldawn' ? 'PD' : appId.slice(0, 2).toUpperCase());
     var chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     function block() { var s = ''; for (var i = 0; i < 4; i++) s += chars.charAt(Math.floor(Math.random() * chars.length)); return s; }
     for (var t = 0; t < 8; t++) {
@@ -1483,7 +1652,17 @@ service cloud.firestore {
       rec = { id: code, appId: appId, code: code, rewards: rewards, expiresAt: expiresAt, useLimit: useLimit, used: 0, active: true, note: note, createdAt: now, updatedAt: now };
       lsSet(couponKey(appId, code), rec); remoteCoupon(rec, false);
       addActivity('쿠폰 발급 — ' + code + ' (' + appById(appId).name + ')');
-      toast('쿠폰 ' + code + '을(를) 발급했습니다', 'ok');
+      /* 📢 상단 메가폰 동시 발송: type은 'notice' 그대로, megaphone · durationSec · couponCode 필드만 추가 */
+      if (d.megaphone) {
+        var dsec = durationSec(d.duration);
+        var rwTxt = rewards.map(function (r) { return rewardLabel(appId, r.type) + ' ' + fmtNum(r.n); }).join(', ');
+        var mbody = '쿠폰 코드 ' + code + '를 앱의 쿠폰 입력창에 입력하면 보상이 지급됩니다.\n보상: ' + rwTxt + (note ? '\n' + note : '');
+        var mrec = { id: uid('n'), appId: appId, type: 'notice', title: ('쿠폰 ' + code + ' 발급 안내').slice(0, 80), body: mbody.slice(0, 2000), version: '', pinned: false, visible: true, megaphone: true, durationSec: dsec, couponCode: code, createdAt: now, updatedAt: now };
+        lsSet('ac.notice.' + mrec.id, mrec);
+        remoteNotice(mrec, false);
+        addActivity('📢 메가폰 공지 발행 — 쿠폰 ' + code + ' (' + appById(appId).name + ')');
+      }
+      toast('쿠폰 ' + code + '을(를) 발급했습니다' + (d.megaphone ? ' · 📢 메가폰 공지 동시 발행' : ''), 'ok');
     }
     state.couponDraft = defaultCouponDraft(appId);
     state.confirm = '';
@@ -1590,6 +1769,7 @@ service cloud.firestore {
     if (!appById(id)) return;
     state.appId = id;
     var aCat = catOfApp(id);
+    if (state.folders[aCat] === false) { state.folders[aCat] = true; saveFolders(); }
     if (state.catFilter !== 'all' && state.catFilter !== aCat) {
       state.catFilter = aCat;
       try { sessionStorage.setItem('ac.cat', aCat); } catch (e) {}
@@ -1606,6 +1786,7 @@ service cloud.firestore {
   function handleCatFilter(v) {
     var cf = (v === 'game' || v === 'life') ? v : 'all';
     state.catFilter = cf;
+    if ((cf === 'game' || cf === 'life') && state.folders[cf] === false) { state.folders[cf] = true; saveFolders(); }
     try { sessionStorage.setItem('ac.cat', cf); } catch (e) {}
     state.confirm = '';
     if (cf !== 'all' && catOfApp(state.appId) !== cf) {
@@ -1640,6 +1821,69 @@ service cloud.firestore {
     if (sheet) { try { sheet.focus({ preventScroll: true }); } catch (e) {} }
   }
 
+  /* ════════════════ 맞춤 앱 추가 · 삭제 (코드 수정 없이 확장) ════════════════ */
+  function captureAddAppDOM() {
+    var d = state.appDraft; if (!d) return;
+    var el;
+    if ((el = document.getElementById('na-name'))) d.name = el.value;
+    if ((el = document.getElementById('na-id'))) d.id = el.value;
+    if ((el = document.getElementById('na-pkg'))) d.pkg = el.value;
+    if ((el = document.getElementById('na-ver'))) d.version = el.value;
+  }
+  function makeChip(name) {
+    var s = String(name || '').replace(/[\s:·()\[\]]+/g, '');
+    return s.slice(0, 7) || '앱';
+  }
+  function submitAddApp() {
+    captureAddAppDOM();
+    clearFormError('addAppErr');
+    var d = state.appDraft;
+    if (!d) return;
+    var name = (d.name || '').trim();
+    var id = (d.id || '').trim();
+    var pkg = (d.pkg || '').trim();
+    var ver = (d.version || '').trim();
+    if (!name) { formError('addAppErr', '앱 이름을 입력해 주세요.', 'na-name'); return; }
+    if (!/^[a-z][a-z0-9]{1,15}$/.test(id)) { formError('addAppErr', '앱 ID는 영문 소문자로 시작하는 영문 소문자·숫자 2~16자로 입력해 주세요. (예: starrace)', 'na-id'); return; }
+    if (id === 'all' || appById(id)) { formError('addAppErr', '이미 같은 앱 ID가 있습니다: ' + id, 'na-id'); return; }
+    if (pkg && !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(pkg)) { formError('addAppErr', '패키지명은 com.example.app 형식으로 입력해 주세요.', 'na-pkg'); return; }
+    if (!/^[0-9]+(\.[0-9]+){0,3}$/.test(ver)) { formError('addAppErr', '버전은 1.0 같은 숫자 형식으로 입력해 주세요.', 'na-ver'); return; }
+    var cat = d.cat === 'game' ? 'game' : 'life';
+    var color = APP_COLORS.indexOf(d.color) >= 0 ? d.color : APP_COLORS[0];
+    var app = { id: id, name: name, chip: makeChip(name), pkg: pkg, kind: cat === 'game' ? 'game' : 'field', cat: cat, version: ver, color: color, custom: true };
+    APPS.push(app);
+    saveCustomApps();
+    applyCustomColors();
+    if (!localStorage.getItem('ac.config.' + id)) lsSet('ac.config.' + id, defaultConfig(id));
+    state.folders[cat] = true; saveFolders();
+    state.modal = null; state.appDraft = null;
+    addActivity('새 앱 추가 — ' + name + ' (' + catMeta(cat).label + ')');
+    toast('새 앱 ' + name + '을(를) 추가했습니다', 'ok');
+    setApp(id);
+    setView('dashboard');
+  }
+  function deleteApp(id) {
+    var a = appById(id);
+    if (!a) return;
+    if (!a.custom) { toast('기본 내장 앱은 삭제할 수 없습니다', 'err'); return; }
+    allNotices().forEach(function (n) { if (n.appId === id) { lsDel('ac.notice.' + n.id); remoteNotice(n, true); } });
+    allMails().forEach(function (m) { if (m.appId === id) { lsDel('ac.mail.' + m.id); remoteMail(m, true); } });
+    allCoupons().forEach(function (c) { if (c.appId === id) { lsDel(couponKey(id, c.code)); remoteCoupon(c, true); } });
+    lsDel('ac.config.' + id);
+    APPS = APPS.filter(function (x) { return x.id !== id; });
+    saveCustomApps();
+    applyCustomColors();
+    addActivity('맞춤 앱 삭제 — ' + a.name);
+    state.confirm = '';
+    toast('맞춤 앱 ' + a.name + '을(를) 삭제했습니다', 'ok');
+    if (state.appId === id) {
+      var fb = appsForCat(a.cat)[0] || APPS[0];
+      setApp(fb.id);
+    } else {
+      render();
+    }
+  }
+
   /* ════════════════ 이벤트 ════════════════ */
   function handleAction(act, el) {
     var id = el.getAttribute('data-id');
@@ -1647,11 +1891,25 @@ service cloud.firestore {
     switch (act) {
       case 'switch-app': captureActiveDrafts(); setApp(el.getAttribute('data-app')); break;
       case 'cat-filter': captureActiveDrafts(); handleCatFilter(v); break;
+      case 'app-goto': captureActiveDrafts(); setView(v || el.getAttribute('data-view')); break;
+      case 'toggle-folder': (function () {
+        var c = el.getAttribute('data-cat');
+        if (c !== 'game' && c !== 'life') return;
+        state.folders[c] = state.folders[c] === false;
+        saveFolders();
+        renderChrome();
+      })(); break;
+      case 'open-add-app': state.appDraft = defaultAppDraft(); state.modal = 'add-app'; render(); focusModal(); break;
+      case 'addapp-cat': captureAddAppDOM(); state.appDraft.cat = (v === 'game') ? 'game' : 'life'; render(); focusModal(); break;
+      case 'addapp-color': captureAddAppDOM(); if (APP_COLORS.indexOf(v) >= 0) state.appDraft.color = v; render(); focusModal(); break;
+      case 'delete-app-ask': state.confirm = 'delapp:' + state.appId; render(); break;
+      case 'delete-app': deleteApp(state.appId); break;
+      case 'delete-app-cancel': state.confirm = ''; render(); break;
       case 'open-app-settings': captureActiveDrafts(); setApp(el.getAttribute('data-app')); setView('settings'); break;
       case 'set-view': captureActiveDrafts(); setView(v || el.getAttribute('data-view')); break;
       case 'theme-toggle': toggleTheme(); break;
-      case 'open-connect': state.modal = 'connect'; render(); focusModal(); break;
-      case 'modal-close': state.modal = null; render(); break;
+      case 'open-connect': state.modal = 'connect'; state.appDraft = null; render(); focusModal(); break;
+      case 'modal-close': state.modal = null; state.appDraft = null; render(); break;
       case 'mode-local': if (state.mode !== 'connected') { state.mode = 'local'; state.connected = null; render(); } break;
       case 'mode-waiting': if (state.mode !== 'connected') { state.mode = 'waiting'; render(); } break;
       case 'fb-connect': fbConnect(); break;
@@ -1659,6 +1917,7 @@ service cloud.firestore {
       case 'confirm-cancel': state.confirm = ''; render(); break;
 
       case 'notice-type': captureNoticeDOM(); state.noticeDraft.type = v; render(); break;
+      case 'notice-mega-dur': captureNoticeDOM(); state.noticeDraft.duration = durationSec(v); render(); break;
       case 'notice-filter': state.noticeFilter = v; render(); break;
       case 'notice-edit': editNotice(id); break;
       case 'notice-cancel-edit': state.noticeDraft = defaultNoticeDraft(state.appId); state.confirm = ''; render(); break;
@@ -1667,7 +1926,8 @@ service cloud.firestore {
       case 'notice-delete': deleteNotice(id); break;
 
       case 'coupon-gen': captureCouponDOM(); state.couponDraft.code = genCode(state.appId); render(); break;
-      case 'coupon-reward-add': captureCouponDOM(); if (state.couponDraft.rewards.length < 6) { state.couponDraft.rewards.push({ type: REWARDS[state.appId][0].t, n: '' }); render(); } break;
+      case 'coupon-mega-dur': captureCouponDOM(); state.couponDraft.duration = durationSec(v); render(); break;
+      case 'coupon-reward-add': captureCouponDOM(); if (state.couponDraft.rewards.length < 6) { state.couponDraft.rewards.push({ type: rewardsFor(state.appId)[0].t, n: '' }); render(); } break;
       case 'coupon-reward-remove': captureCouponDOM(); (function () { var i = +el.getAttribute('data-i'); if (state.couponDraft.rewards.length > 1) { state.couponDraft.rewards.splice(i, 1); render(); } })(); break;
       case 'coupon-edit': editCoupon(id); break;
       case 'coupon-cancel-edit': state.couponDraft = defaultCouponDraft(state.appId); state.couponDraft.appId = state.appId; state.confirm = ''; render(); break;
@@ -1676,7 +1936,7 @@ service cloud.firestore {
       case 'coupon-delete': deleteCoupon(id); break;
       case 'coupon-copy': doCopy(id, '쿠폰 코드 ' + id + '을(를) 복사했습니다'); break;
 
-      case 'mail-reward-add': captureMailDOM(); if (state.mailDraft.rewards.length < 6) { state.mailDraft.rewards.push({ type: REWARDS[state.appId][0].t, n: '' }); render(); } break;
+      case 'mail-reward-add': captureMailDOM(); if (state.mailDraft.rewards.length < 6) { state.mailDraft.rewards.push({ type: rewardsFor(state.appId)[0].t, n: '' }); render(); } break;
       case 'mail-reward-remove': captureMailDOM(); (function () { var i = +el.getAttribute('data-i'); if (state.mailDraft.rewards.length > 1) { state.mailDraft.rewards.splice(i, 1); render(); } })(); break;
       case 'mail-when': captureMailDOM(); state.mailDraft.when = v; render(); break;
       case 'mail-cancel': mailSetStatus(id, 'canceled'); break;
@@ -1725,6 +1985,7 @@ service cloud.firestore {
       else if (kind === 'coupon') submitCoupon();
       else if (kind === 'mail') submitMail();
       else if (kind === 'settings') saveSettings();
+      else if (kind === 'add-app') submitAddApp();
       else if (kind === 'uid') {
         var inp = document.getElementById('uid-input');
         state.adminUid = inp ? inp.value.trim() : '';
@@ -1738,6 +1999,8 @@ service cloud.firestore {
         var tgt = e.target.value;
         if (appById(tgt) && tgt !== state.appId) { captureActiveDrafts(); setApp(tgt); return; }
       }
+      if (state.modal === 'add-app') { captureAddAppDOM(); return; }
+      if (e && e.type === 'change' && e.target && (e.target.id === 'n-mega' || e.target.id === 'c-mega')) { captureActiveDrafts(); render(); return; }
       captureActiveDrafts();
       if (state.view === 'settings' && state.settingsDraft) {
         var tag = document.getElementById('s-dirty');
@@ -1748,13 +2011,16 @@ service cloud.firestore {
     document.addEventListener('input', onField);
     document.addEventListener('change', onField);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && state.modal) { state.modal = null; render(); }
+      if (e.key === 'Escape' && state.modal) { state.modal = null; state.appDraft = null; render(); }
     });
   }
 
   /* ════════════════ 초기화 ════════════════ */
   function init() {
+    applyCustomColors();
     seed();
+    var fv = lsGet('ac.folders', null);
+    state.folders = { game: !(fv && fv.game === false), life: !(fv && fv.life === false) };
     state.adminUid = lsGet('ac.adminUid', '');
     if (typeof state.adminUid !== 'string') state.adminUid = '';
     try {
@@ -1780,9 +2046,13 @@ service cloud.firestore {
         theme: document.documentElement.getAttribute('data-theme'),
         noticeDraft: state.noticeDraft, couponDraft: state.couponDraft, mailDraft: state.mailDraft,
         settingsDraft: state.settingsDraft, adminUid: state.adminUid, noticeFilter: state.noticeFilter,
-        catFilter: state.catFilter
+        catFilter: state.catFilter,
+        folders: { game: state.folders.game !== false, life: state.folders.life !== false },
+        appCount: APPS.length,
+        customApps: APPS.filter(function (a) { return a.custom; }).map(function (a) { return a.id; })
       };
     },
+    apps: function () { return APPS.slice(); },
     notices: allNotices,
     coupons: allCoupons,
     mails: allMails,
