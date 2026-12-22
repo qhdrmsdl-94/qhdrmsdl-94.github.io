@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0D1015">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>🛠️ 통합 운영자 콘솔 (6개 앱)</title>
 <script>
 (function(){
@@ -2064,5 +2066,6 @@ service cloud.firestore {
   else init();
 })();
 </script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(()=>{});</script>
 </body>
 </html>
