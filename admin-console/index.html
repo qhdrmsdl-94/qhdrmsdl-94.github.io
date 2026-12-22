@@ -444,7 +444,12 @@ service cloud.firestore {
       }
 
       /* 2-3. 쿠폰 — 코드를 아는 앱은 단건 읽기, 목록·쓰기는 운영자만
-         문서 ID = 쿠폰 코드(대문자) */
+         문서 ID = 쿠폰 코드(대문자)
+         v0.5.16: 플레이어 앱이 쿠폰을 사용한 뒤 used 를 정확히 +1 만 올릴 수 있도록
+         공개 update 분기를 추가. active · 만료 전 · 사용 한도 미달일 때만 통과하며
+         변경 필드는 used (정확히 +1 · int) 와 updatedAt (선택 · validTimestamp) 뿐이다.
+         code · rewards · useLimit · active · expiresAt 등 다른 필드 수정, −1·+5 같은
+         임의 값 변경, 목록(list) · 생성 · 삭제 · 감소는 계속 차단된다. */
       match /coupons/{couponId} {
         allow get: if validAppId(appId);
         allow list: if isAdmin();
@@ -464,7 +469,7 @@ service cloud.firestore {
           && validTimestamp(request.resource.data.expiresAt)
           && validTimestamp(request.resource.data.createdAt)
           && validTimestamp(request.resource.data.updatedAt);
-        allow update: if isAdmin()
+        allow update: if (isAdmin()
           && request.resource.data.code is string
           && request.resource.data.code == couponId
           && request.resource.data.rewards is list
@@ -476,7 +481,17 @@ service cloud.firestore {
           && request.resource.data.used >= 0
           && request.resource.data.active is bool
           && validTimestamp(request.resource.data.expiresAt)
-          && validTimestamp(request.resource.data.updatedAt);
+          && validTimestamp(request.resource.data.updatedAt))
+          || (validAppId(appId)
+          && resource.data.active == true
+          && resource.data.useLimit is int
+          && resource.data.used is int
+          && (resource.data.useLimit == 0 || resource.data.used < resource.data.useLimit)
+          && (resource.data.expiresAt == 0 || request.time.toMillis() < resource.data.expiresAt)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'updatedAt'])
+          && request.resource.data.used is int
+          && request.resource.data.used == resource.data.used + 1
+          && validTimestamp(request.resource.data.updatedAt));
         allow delete: if isAdmin();
       }
 
