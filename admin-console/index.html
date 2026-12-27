@@ -441,6 +441,38 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Con
 .audit-item .item-title{font-size:14px}
 .file-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 input[type="file"]{max-width:100%;font-size:12.5px;color:var(--quiet)}
+
+/* ── v2.2 📋 업데이트 예정 / 로드맵 (앱별) ── */
+.rm-summary{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.rm-list{display:flex;flex-direction:column;gap:8px}
+.rm-item{display:flex;flex-direction:column;gap:7px;padding:12px 13px;border-radius:var(--r-in);background:var(--fill);min-width:0}
+.rm-item[data-rm-status="완료"]{opacity:.62}
+.rm-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.rm-item-title{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.rm-item-title b{font-size:14.5px;font-weight:800;line-height:1.4;overflow-wrap:anywhere;min-width:0}
+.rm-item-note{margin:0;font-size:12.5px;color:var(--quiet);line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.rm-item-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-width:0}
+.rm-status-btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;border-radius:999px;font-size:12.5px;font-weight:800;white-space:nowrap;transition:transform .12s ease-out}
+.rm-status-btn:active{transform:scale(.97)}
+.rm-status-btn small{font-size:11px;font-weight:600;opacity:.75}
+.rm-status-btn[data-status="예정"]{background:var(--key-soft);color:var(--key-ink)}
+.rm-status-btn[data-status="진행중"]{background:var(--warn-soft);color:var(--warn)}
+.rm-status-btn[data-status="완료"]{background:var(--ok-soft);color:var(--ok)}
+.rm-cat{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--card);color:var(--text);font-size:11.5px;font-weight:700;white-space:nowrap}
+.rm-date{font-size:11.5px;font-weight:700;color:var(--quiet);white-space:nowrap}
+.rm-add{border-top:1px solid var(--fill-2);margin-top:12px;padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.rm-add h3{margin:0;font-size:14px;font-weight:800}
+.rm-add-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+@media (min-width:720px){.rm-add-grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr)}}
+.rm-apps{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+@media (min-width:720px){.rm-apps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rm-app-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:7px 12px;border:0;border-radius:12px;background:var(--fill);color:var(--text);text-align:left;font-size:13.5px;font-weight:700;min-width:0}
+.rm-app-row[aria-pressed="true"]{background:var(--key-soft);color:var(--key-ink)}
+.rm-app-row .rm-app-nm{display:flex;align-items:center;gap:8px;min-width:0}
+.rm-app-row .rm-app-nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-badge-pending{flex:none;display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--key-soft);color:var(--key-ink);font-size:11.5px;font-weight:800;white-space:nowrap}
+.rm-app-row[aria-pressed="true"] .rm-badge-pending{background:var(--card)}
+.rm-badge-pending.zero{background:var(--fill-2);color:var(--quiet)}
 </style>
 </head>
 <body>
@@ -799,6 +831,126 @@ service cloud.firestore {
     else { d.updateMode = 'force'; d.forceUpdateAt = ''; }
     return d;
   }
+
+  /* ════════════════ v2.2 📋 업데이트 예정 / 로드맵 (앱별 · localStorage ac.roadmap.<appId>) ════════════════
+     · 유저에게 보이는 앱 안에는 완성된 기능만 두고, 업데이트 예정 항목은 콘솔 각 앱 상세 화면에서 관리한다.
+     · 기존 ac.config · ac.notice · ac.coupon · ac.mail 및 Firestore 동기화 스키마는 건드리지 않는다(별도 키 ac.roadmap.*). */
+  var ROADMAP_CATS = ['신규기능', '밸런스', '수익화', '안정화', '출시'];
+  var ROADMAP_STATUSES = ['예정', '진행중', '완료'];
+  var ROADMAP_DEFAULTS = {
+    pixeldawn: [
+      { id: 'pd_daily', title: '일일 특가 패키지 (SKU 연동)', category: '수익화', status: '예정', targetDate: '', note: '매일 바뀌는 하루 한정 특가. 판매 SKU를 연결하면 상점 패키지 배너에 노출 (인게임 [준비 중 · 미리보기] 카드에서 이관)' },
+      { id: 'pd_guildwar', title: '혈맹전 (길드 최대 4인 협동 보스)', category: '신규기능', status: '예정', targetDate: '2026-12-28', note: '길드를 만들고 최대 4인 협동으로 혈맹 보스를 공략 (인게임 주간 로드맵 2주차에서 이관)' },
+      { id: 'pd_worldboss', title: '월드 보스 (전체 모험가 공동 레이드)', category: '신규기능', status: '예정', targetDate: '2027-01-04', note: '모든 모험가가 한 마리 거대 보스에 함께 도전 (인게임 주간 로드맵 3주차에서 이관)' },
+      { id: 'pd_castle', title: '공성전 (길드 성채 주말 공성전)', category: '신규기능', status: '예정', targetDate: '2027-01-11', note: '길드끼리 성채를 차지하는 주말 대규모 공성전 (인게임 주간 로드맵 4주차에서 이관)' },
+      { id: 'pd_guild', title: '길드 시스템 (가입 · 길드 보스 · 길드 채팅)', category: '신규기능', status: '예정', targetDate: '', note: '채팅 길드 탭 · 길드 가입 · 길드 보스 · 길드 채팅 — v0.6.3에서 인게임 길드 탭과 데모 미리보기 카드를 숨김' },
+      { id: 'pd_morehub', title: '더보기 허브 미구현 항목 (업적 · 결투장)', category: '신규기능', status: '예정', targetDate: '', note: '실제 오픈 시 더보기 허브에 노출 (v0.6.3에서 [준비 중] 배지 버튼을 인게임에서 제거 · 패스는 이미 동작)' },
+      { id: 'pd_mythic', title: '신화 등급 변신 「태양신 루멘」 공개', category: '신규기능', status: '예정', targetDate: '2~3주차', note: '실루엣으로 예고된 신화 등급 변신 공개 (소환 Lv.8 해금 예정) — 공지 [향후 격주 업데이트 예고]에서 이관' }
+    ],
+    gongsu: [
+      { id: 'gs_play', title: 'Google Play 판매자 전환 후 정식 업로드', category: '출시', status: '예정', targetDate: '', note: '판매자 전환 뒤 최신 AAB 업로드 — 개인 계정 12명·14일 테스트 의무 면제' },
+      { id: 'gs_pro', title: 'PRO 인앱 상품 등록 · 실기기 결제 검증', category: '수익화', status: '예정', targetDate: '', note: 'gongsu_ad_free_monthly 1,900원 · gongsu_ad_free_lifetime 6,900원 — 판매자 전환 뒤' }
+    ],
+    sitepro: [
+      { id: 'sp_oauth', title: 'Google Drive OAuth 클라이언트 등록 · Drive 백업 실기기 확인', category: '안정화', status: '예정', targetDate: '', note: '2026-12-23 점검 P0 — OAuth 클라이언트 미등록' },
+      { id: 'sp_aab', title: 'Play Console 최신 AAB(v1.3) 업로드', category: '출시', status: '예정', targetDate: '', note: 'Alpha에는 3 (1.2) 제출본만 있음 — 판매자 전환 뒤 v1.3 업로드' },
+      { id: 'sp_pro', title: 'PRO 인앱 상품 등록 (월 2,900원 · 평생 9,900원)', category: '수익화', status: '예정', targetDate: '', note: 'site_pro_ad_free_* — 판매자 전환 뒤' },
+      { id: 'sp_ump', title: '방침 UMP 문구 불일치 정리', category: '안정화', status: '예정', targetDate: '', note: '2026-12-23 점검 P1 — 방침의 UMP/EEA 문구와 실제 코드(UserMessagingPlatform 없음) 불일치' }
+    ],
+    cadviewer: [
+      { id: 'cv_aab', title: 'Play Console 최신 AAB(v1.14) 업로드', category: '출시', status: '예정', targetDate: '', note: 'Alpha에는 9 (1.8) 제출본만 있음 — 판매자 전환 뒤 v1.9~v1.14 반영분 업로드' },
+      { id: 'cv_oauth', title: 'Google Drive OAuth 클라이언트 등록 · Drive 백업 실기기 확인', category: '안정화', status: '예정', targetDate: '', note: '2026-12-23 점검 P0 — OAuth 클라이언트 미등록' },
+      { id: 'cv_pro', title: 'PRO 인앱 상품 등록 (월 4,900원 · 평생 29,000원)', category: '수익화', status: '예정', targetDate: '', note: 'cad_viewer_pro_* — 판매자 전환 뒤' },
+      { id: 'cv_i18n_toast', title: '네이티브 Kotlin 토스트 다국어 i18n', category: '안정화', status: '예정', targetDate: '', note: '5개국어 글로벌화 후 남은 항목' },
+      { id: 'cv_store_en', title: '영문 스토어 스크린샷', category: '출시', status: '예정', targetDate: '', note: '5개국어 글로벌화 후 남은 항목 — Play 스토어 영문 스크린샷' }
+    ],
+    teampayroll: [
+      { id: 'tp_fb', title: '실서버 Firebase 자동 전송 (TP2- 클라우드)', category: '신규기능', status: '예정', targetDate: '', note: 'Firebase 익명 로그인 · App Check · 규칙 배포와 Android WebView 빌드가 필요 — 현재는 카톡 붙여넣기 비교만 동작' },
+      { id: 'tp_feature', title: '피처 그래픽 하단 문구 수정', category: '출시', status: '예정', targetDate: '', note: '"광고는 하단 배너만" 문구는 앱 오프닝 광고가 있어 제출 전 수정 필요' },
+      { id: 'tp_upload', title: 'Play Console 등록 · 업로드', category: '출시', status: '예정', targetDate: '', note: '판매자 전환 뒤 — 사전 포장 디버그 APK v1.7(6.43MiB) 준비됨' },
+      { id: 'tp_fb_device', title: 'v1.7 실기기 피드백 반영', category: '안정화', status: '예정', targetDate: '', note: '실기기 사용 피드백 대기' }
+    ],
+    clubledger: [
+      { id: 'cl_ztrust', title: 'Zero-Trust v2 규칙 게시 · 웹/앱 배포 · CL-0144 무손실 마이그레이션', category: '안정화', status: '예정', targetDate: '', note: '봉위 님 승인 뒤 진행 — v2 구현·580/580 PASS 완료, 실서버 미게시' },
+      { id: 'cl_upload', title: 'Play Console 최신 v1.10(versionCode 11) 업로드', category: '출시', status: '예정', targetDate: '', note: 'Alpha에는 9 (1.8) 제출본만 있음 — 판매자 전환 뒤' },
+      { id: 'cl_pro', title: 'PRO 인앱 상품 등록 (월 2,900원 · 평생 9,900원)', category: '수익화', status: '예정', targetDate: '', note: 'club_ledger_ad_free_* — 판매자 전환 뒤' },
+      { id: 'cl_device', title: '실기기 알림 · 주소록 · Drive · Firebase 동작 확인', category: '안정화', status: '예정', targetDate: '', note: '실기기에서 확인할 남은 항목' }
+    ],
+    mongledoku: [
+      { id: 'md_apk', title: 'Android APK v0.8.4 리빌드', category: '출시', status: '예정', targetDate: '', note: 'v0.8.4(하트 일일 충전 제한 · 광고 3회 · 간식 5회) 기준 APK 재포장 — 기존 사전 포장 APK는 v0.8.1' },
+      { id: 'md_upload', title: 'Play Console 등록 · 업로드', category: '출시', status: '예정', targetDate: '', note: '판매자 전환 뒤 Play Console 업로드 (출시 확정 10종)' }
+    ],
+    monglepop: [
+      { id: 'mp_copy', title: '설정 시트 옛 문구 3곳 정리', category: '안정화', status: '예정', targetDate: '', note: '《몽글팝》 설정 시트에 남은 옛 문구 3곳' },
+      { id: 'mp_upload', title: 'Play Console 등록 · 업로드', category: '출시', status: '예정', targetDate: '', note: '판매자 전환 뒤 Play Console 업로드 — 사전 포장 디버그 APK v0.9.1 준비됨' }
+    ],
+    monglesound: [
+      { id: 'ms_feedback', title: '실사용자 청감 피드백 반영', category: '안정화', status: '예정', targetDate: '', note: 'v0.2 CC0 실제 녹음 12클립 청감 피드백 대기 (2026-12-26 사전 포장 잠시 대기)' },
+      { id: 'ms_upload', title: 'Play Console 등록 · 업로드 (com.bongwi.monglesound)', category: '출시', status: '예정', targetDate: '', note: '판매자 전환 뒤 등록 — AdMob 메모 com.bongwi.monglesound' }
+    ],
+    solipvillage: [
+      { id: 'sv_hold', title: '잠정 보류 (등록 대상 제외 · 재개 미정)', category: '출시', status: '예정', targetDate: '', note: '2026-12-26 잠정 대기 — 출시 확정 10종에서 제외. 재개하면 다음 작업을 이곳에 추가' }
+    ],
+    campfiremafia: [
+      { id: 'cf_081', title: 'v0.8.1 구스 구스 덕식 방 규칙', category: '신규기능', status: '예정', targetDate: '', note: 'v0.8.1 미착수 — 잠정 보류 중' },
+      { id: 'cf_hold', title: '잠정 보류 (등록 대상 제외 · 재개 미정)', category: '출시', status: '예정', targetDate: '', note: '2026-12-26 잠정 대기 — 출시 확정 10종에서 제외' }
+    ],
+    bungbungloop: [
+      { id: 'bl_server_rank', title: '실서버 랭킹', category: '신규기능', status: '예정', targetDate: '', note: '현재 랭킹은 기기 로컬 기준 — 실서버 랭킹으로 전환' },
+      { id: 'bl_realtime_match', title: '1:1 실시간 매칭 전환', category: '신규기능', status: '예정', targetDate: '', note: '경쟁전은 로컬 상대 기준 — 1:1 실시간 매칭으로 전환' }
+    ]
+  };
+  function roadmapKey(appId) { return 'ac.roadmap.' + appId; }
+  function normRoadmapItem(x, fallbackId) {
+    if (!x || typeof x !== 'object') return null;
+    var title = String(x.title == null ? '' : x.title).trim().slice(0, 80);
+    if (!title) return null;
+    var cat = ROADMAP_CATS.indexOf(x.category) >= 0 ? x.category : ROADMAP_CATS[0];
+    var st = ROADMAP_STATUSES.indexOf(x.status) >= 0 ? x.status : ROADMAP_STATUSES[0];
+    return {
+      id: (typeof x.id === 'string' && /^[A-Za-z0-9_\-]{1,40}$/.test(x.id)) ? x.id : (fallbackId || uid('rm')),
+      title: title, targetDate: String(x.targetDate == null ? '' : x.targetDate).trim().slice(0, 24),
+      category: cat, status: st, note: String(x.note == null ? '' : x.note).trim().slice(0, 200),
+      createdAt: typeof x.createdAt === 'number' ? x.createdAt : 0, updatedAt: typeof x.updatedAt === 'number' ? x.updatedAt : 0
+    };
+  }
+  function normRoadmapList(arr) {
+    if (!Array.isArray(arr)) return [];
+    var out = [], seen = {};
+    arr.forEach(function (x) {
+      var it = normRoadmapItem(x);
+      if (!it || seen[it.id]) return;
+      seen[it.id] = true; out.push(it);
+    });
+    return out;
+  }
+  function getRoadmap(appId) {
+    var raw = lsGet(roadmapKey(appId), null);
+    return Array.isArray(raw) ? normRoadmapList(raw) : [];
+  }
+  function saveRoadmap(appId, list) { return lsSet(roadmapKey(appId), normRoadmapList(list)); }
+  /* 값이 없거나 깨졌을 때만 기본값 시드 — 사용자가 지운 빈 목록([])은 그대로 보존한다 */
+  function ensureRoadmapSeeded(appId) {
+    var raw;
+    try { raw = localStorage.getItem(roadmapKey(appId)); } catch (e) { return; }
+    if (raw !== null) {
+      try { if (Array.isArray(JSON.parse(raw))) return; } catch (e) {}
+    }
+    var def = ROADMAP_DEFAULTS[appId] || [];
+    var now = Date.now();
+    lsSet(roadmapKey(appId), normRoadmapList(def.map(function (x) { var o = Object.assign({}, x); if (!o.createdAt) o.createdAt = now; if (!o.updatedAt) o.updatedAt = now; return o; })));
+  }
+  function pendingRoadmapCount(appId) { return getRoadmap(appId).filter(function (x) { return x.status === '예정'; }).length; }
+  function roadmapCounts(appId) {
+    var c = { '예정': 0, '진행중': 0, '완료': 0 };
+    getRoadmap(appId).forEach(function (x) { if (c[x.status] != null) c[x.status]++; });
+    return c;
+  }
+  function defaultRoadmapDraft(appId) { return { appId: appId || '', title: '', category: ROADMAP_CATS[0], targetDate: '', note: '' }; }
+  function roadmapDraftFor(appId) {
+    if (!state.roadmapDraft || state.roadmapDraft.appId !== appId) state.roadmapDraft = defaultRoadmapDraft(appId);
+    return state.roadmapDraft;
+  }
   var DEFAULT_GAME_REWARDS = [
     { t: 'diamond', l: '다이아' }, { t: 'gold', l: '골드' }, { t: 'ticket', l: '소환권' }
   ];
@@ -856,6 +1008,7 @@ service cloud.firestore {
     { id: 'coupons',   label: '쿠폰 발급',        short: '쿠폰', icon: 'ticket' },
     { id: 'mail',      label: '우편 전체 발송',     short: '우편', icon: 'mail' },
     { id: 'settings',  label: '점검 · 업데이트',    short: '점검', icon: 'sliders' },
+    { id: 'roadmap',   label: '📋 업데이트 예정 · 로드맵', short: '로드맵', icon: 'clipboard' },
     { id: 'cs',        label: '환불 · CS 대응함',   short: 'CS',   icon: 'lifebuoy' },
     { id: 'audit',     label: '변경 이력 · 릴리스',  short: '이력', icon: 'history' },
     { id: 'backup',    label: '백업 · 복원',       short: '백업', icon: 'download' },
@@ -901,7 +1054,8 @@ service cloud.firestore {
     history: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>',
     undo: '<path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/>',
     check: '<path d="m5 12 4 4 10-10"/>',
-    link: '<path d="M10 14a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>'
+    link: '<path d="M10 14a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>',
+    clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>'
   };
   function icon(name, size) {
     var s = size || 20;
@@ -1073,6 +1227,7 @@ service cloud.firestore {
     'notice.publish': '공지 발행', 'notice.edit': '공지 수정', 'notice.delete': '공지 삭제', 'notice.toggle': '공지 노출',
     'coupon.issue': '쿠폰 발급', 'coupon.edit': '쿠폰 수정', 'coupon.delete': '쿠폰 삭제', 'coupon.toggle': '쿠폰 상태',
     'mail.send': '우편 발송', 'mail.cancel': '우편 취소', 'mail.delete': '우편 삭제',
+    'roadmap.add': '로드맵 추가', 'roadmap.status': '로드맵 상태', 'roadmap.delete': '로드맵 삭제',
     'backup.export': '백업 내보내기', 'backup.import': '백업 복원', 'system.reset': '기본값 초기화'
   };
   var AUDIT_MAX = 200;
@@ -1169,7 +1324,7 @@ service cloud.firestore {
     view: 'dashboard', appId: 'gongsu', mode: 'local', connected: null, modal: null, catFilter: 'all',
     adminUid: '', confirm: '', noticeFilter: 'app',
     folders: { game: true, field: true, share: true, etc: true }, appDraft: null,
-    noticeDraft: null, couponDraft: null, mailDraft: null, settingsDraft: null, settingsPreview: null,
+    noticeDraft: null, couponDraft: null, mailDraft: null, settingsDraft: null, settingsPreview: null, roadmapDraft: null,
     sync: null, connError: '',
     confirmDialog: null, copyFallbackText: '', copyFallbackMsg: '',
     auditFilterApp: 'all', auditQuery: '',
@@ -1227,6 +1382,8 @@ service cloud.firestore {
   function seed() {
     APPS.forEach(function (a) { if (!localStorage.getItem('ac.config.' + a.id)) lsSet('ac.config.' + a.id, defaultConfig(a.id)); });
     migrateLegacyConfigs();
+    /* v2.2 📋 업데이트 예정 / 로드맵 기본값 — 키가 없는 앱만 시드(기존 데이터·빈 목록 보존) */
+    APPS.forEach(function (a) { ensureRoadmapSeeded(a.id); });
     if (localStorage.getItem('ac.init.v1')) return;
     var now = Date.now(), H = 3600e3, D = DAY;
     var notices = [
@@ -1964,6 +2121,7 @@ service cloud.firestore {
     var cfg = getConfig(a.id);
     var nc = activeNoticeCount(a.id);
     var cc = activeCouponCount(a.id);
+    var rmp = pendingRoadmapCount(a.id);
     var sub = (a.pkg ? a.pkg + ' · ' : '') + roleLabel(a) + (remoteSyncable(a.id) ? '' : ' · 로컬 전용');
     return '<div class="app-card appc-' + a.id + '" data-app="' + a.id + '">'
       + '<button class="app-row appc-' + a.id + '" type="button" data-action="switch-app" data-app="' + a.id + '" aria-pressed="' + (a.id === state.appId) + '">'
@@ -1973,7 +2131,8 @@ service cloud.firestore {
       + (cfg.maintenance ? '<span class="tag warn status-pill"><span class="dot"></span>점검 중</span>' : '<span class="tag ok status-pill"><span class="dot"></span>정상</span>')
       + appGateTag(a)
       + (nc > 0 ? '<span class="tag key">공지 ' + nc + '</span>' : '')
-      + '<span class="metric">쿠폰 <strong>' + (cc === null ? '—' : cc) + '</strong></span></span></button>'
+      + '<span class="metric">쿠폰 <strong>' + (cc === null ? '—' : cc) + '</strong></span>'
+      + '<span class="tag key" data-roadmap-badge="' + a.id + '" title="업데이트 예정 / 로드맵 — 상태가 예정인 항목">예정 ' + rmp + '건</span></span></button>'
       + '<div class="app-quick">'
       + '<button class="btn sm" type="button" data-action="open-app-edit" data-app="' + a.id + '">' + icon('edit', 14) + '수정</button>'
       + '<button class="btn sm" type="button" data-action="open-app-settings" data-app="' + a.id + '">점검 · 게이트</button>'
@@ -2056,6 +2215,117 @@ service cloud.firestore {
       + '<section class="card"><div class="block-head"><h2>' + listTitle + '</h2><span class="cap">앱 카드를 누르면 이 앱 기준으로 전환 · 빠른 작업 버튼 제공</span></div><div class="app-list folder-list">' + (rowGroups || '<div class="empty">선택한 분류에 앱이 없습니다.</div>') + '</div></section>'
       + '<section class="card"><div class="block-head"><h2>최근 활동</h2><span class="cap">최근 ' + acts.length + '건 · 전체 이력은 변경 이력 탭</span></div><ul class="act-list">' + actHtml + '</ul></section>'
       + '</div>';
+  }
+
+  /* ════════════════ 뷰: 📋 업데이트 예정 / 로드맵 (v2.2 · 앱별) ════════════════ */
+  function roadmapItemHTML(appId, it) {
+    var si = ROADMAP_STATUSES.indexOf(it.status);
+    var next = ROADMAP_STATUSES[(si + 1) % ROADMAP_STATUSES.length];
+    var ck = 'roadmap:' + appId + ':' + it.id;
+    var del = state.confirm === ck
+      ? '<button class="btn sm danger" type="button" data-action="roadmap-delete" data-id="' + esc(it.id) + '">정말 삭제</button><button class="btn sm" type="button" data-action="confirm-cancel">취소</button>'
+      : '<button class="btn sm" type="button" data-action="roadmap-delete-ask" data-id="' + esc(it.id) + '">삭제</button>';
+    return '<article class="rm-item" data-rm-id="' + esc(it.id) + '" data-rm-status="' + esc(it.status) + '" data-rm-cat="' + esc(it.category) + '">'
+      + '<div class="rm-item-top"><div class="rm-item-title"><b>' + esc(it.title) + '</b></div>'
+      + '<button type="button" class="rm-status-btn" data-action="roadmap-status" data-id="' + esc(it.id) + '" data-status="' + esc(it.status) + '" title="누르면 다음 상태로 전환 (예정 → 진행중 → 완료)" aria-label="상태 ' + esc(it.status) + ' — 누르면 ' + esc(next) + '(으)로 전환"><span class="dot"></span><span>' + esc(it.status) + '</span><small>→ ' + esc(next) + '</small></button></div>'
+      + '<div class="rm-item-meta"><span class="rm-cat" data-rm-category="' + esc(it.category) + '">' + esc(it.category) + '</span>'
+      + (it.targetDate ? '<span class="rm-date">📅 ' + esc(it.targetDate) + '</span>' : '')
+      + '</div>'
+      + (it.note ? '<p class="rm-item-note">' + esc(it.note) + '</p>' : '')
+      + '<div class="item-actions">' + del + '</div>'
+      + '</article>';
+  }
+  function roadmapSectionHTML(appId) {
+    var a = appById(appId);
+    if (!a) return '';
+    ensureRoadmapSeeded(appId);
+    var list = getRoadmap(appId);
+    var cnt = roadmapCounts(appId);
+    var d = roadmapDraftFor(appId);
+    return '<section class="card rm-card appc-' + a.id + '" id="roadmapSection" data-roadmap-app="' + esc(a.id) + '">'
+      + '<div class="block-head"><h2>📋 업데이트 예정 / 로드맵 <span class="count" id="rmCount">' + list.length + '</span></h2>'
+      + '<span class="cap">' + esc(a.name) + ' · 상태 배지를 누르면 예정 → 진행중 → 완료 순으로 바뀝니다</span></div>'
+      + '<div class="rm-summary" id="rmSummary">'
+      + '<span class="tag key" data-rm-count="예정">예정 ' + cnt['예정'] + '건</span>'
+      + '<span class="tag warn" data-rm-count="진행중">진행중 ' + cnt['진행중'] + '건</span>'
+      + '<span class="tag ok" data-rm-count="완료">완료 ' + cnt['완료'] + '건</span>'
+      + '</div>'
+      + '<div class="rm-list" id="rmList">' + (list.length ? list.map(function (it) { return roadmapItemHTML(appId, it); }).join('')
+        : '<div class="empty">아직 적어 둔 업데이트 예정 항목이 없습니다.<br>아래 <b>+ 항목 추가</b>로 다음 업데이트 내용을 적어 두세요.</div>') + '</div>'
+      + '<div class="rm-add" id="rmAdd"><h3>+ 항목 추가</h3>'
+      + '<form data-form="roadmap" novalidate>'
+      + '<div class="rm-add-grid">'
+      + '<div class="field"><label for="rm-title">항목 이름</label><input id="rm-title" type="text" maxlength="80" placeholder="예: 혈맹전 (길드 최대 4인 협동 보스)" value="' + esc(d.title) + '" autocomplete="off"></div>'
+      + '<div class="field"><label for="rm-cat">분류</label><select id="rm-cat">' + ROADMAP_CATS.map(function (c) { return '<option value="' + c + '"' + (d.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>'
+      + '<div class="field"><label for="rm-date">목표일 <span class="opt">(선택)</span></label><input id="rm-date" type="text" maxlength="24" placeholder="예: 2027-01-04 · 2~3주차" value="' + esc(d.targetDate) + '" autocomplete="off"></div>'
+      + '</div>'
+      + '<div class="field"><label for="rm-note">메모 <span class="opt">(선택)</span></label><input id="rm-note" type="text" maxlength="200" placeholder="간단한 내용 · 근거를 적어 두세요" value="' + esc(d.note) + '" autocomplete="off"></div>'
+      + '<p class="form-err" id="rmErr" role="alert" hidden></p>'
+      + '<div class="form-actions"><button class="btn primary" type="submit">' + icon('plus', 16) + '항목 추가</button><span class="cap">예정 상태로 추가됩니다</span></div>'
+      + '</form></div></section>';
+  }
+  function viewRoadmap() {
+    var list = appsForCat(state.catFilter);
+    var a = appById(state.appId);
+    var totalPend = 0;
+    var rows = list.map(function (x) {
+      ensureRoadmapSeeded(x.id);
+      var n = pendingRoadmapCount(x.id);
+      totalPend += n;
+      return '<button class="rm-app-row appc-' + x.id + '" type="button" data-action="roadmap-switch-app" data-app="' + x.id + '" aria-pressed="' + (a && x.id === a.id) + '">'
+        + '<span class="rm-app-nm"><span class="ico-emoji" aria-hidden="true">' + esc(x.emoji || '📱') + '</span><span>' + esc(x.name) + '</span></span>'
+        + '<span class="rm-badge-pending' + (n ? '' : ' zero') + '" data-rm-pending="' + x.id + '">예정 ' + n + '건</span></button>';
+    }).join('');
+    return '<div class="view">'
+      + '<header class="view-head"><h1>📋 업데이트 예정 / 로드맵</h1><p class="lead">앱별로 다음 업데이트에 담을 내용을 여기에 적어 둡니다. 유저에게 보이는 앱 안에는 완성된 기능만 두고, 예정 항목은 이 화면에서 한눈에 봅니다.</p></header>'
+      + catSegHTML()
+      + '<section class="card"><div class="block-head"><h2>앱별 예정 건수 <span class="count" id="rmTotalPending">' + totalPend + '</span></h2><span class="cap">앱을 누르면 아래에 그 앱의 로드맵이 열립니다</span></div><div class="rm-apps" id="rmApps">' + (rows || '<div class="empty">선택한 분류에 앱이 없습니다.</div>') + '</div></section>'
+      + (a ? roadmapSectionHTML(a.id) : '')
+      + '</div>';
+  }
+  function captureRoadmapDOM() {
+    var d = state.roadmapDraft; if (!d) return;
+    var el;
+    if ((el = document.getElementById('rm-title'))) d.title = el.value;
+    if ((el = document.getElementById('rm-cat'))) d.category = el.value;
+    if ((el = document.getElementById('rm-date'))) d.targetDate = el.value;
+    if ((el = document.getElementById('rm-note'))) d.note = el.value;
+  }
+  function submitRoadmap() {
+    captureRoadmapDOM();
+    clearFormError('rmErr');
+    var appId = state.appId;
+    var a = appById(appId); if (!a) return;
+    var d = state.roadmapDraft || (state.roadmapDraft = defaultRoadmapDraft(appId));
+    var title = (d.title || '').trim();
+    if (!title) { formError('rmErr', '항목 이름을 입력해 주세요.', 'rm-title'); return; }
+    var cat = ROADMAP_CATS.indexOf(d.category) >= 0 ? d.category : ROADMAP_CATS[0];
+    var now = Date.now();
+    var it = { id: uid('rm'), title: title.slice(0, 80), targetDate: (d.targetDate || '').trim().slice(0, 24), category: cat, status: '예정', note: (d.note || '').trim().slice(0, 200), createdAt: now, updatedAt: now };
+    var list = getRoadmap(appId);
+    list.unshift(it);
+    saveRoadmap(appId, list);
+    addActivity('로드맵 항목 추가 — ' + it.title + ' (' + shortName(a) + ')');
+    addAudit({ kind: 'roadmap.add', appId: appId, title: '로드맵 항목 추가 — ' + it.title, changes: [
+      { k: '분류', to: cat }, { k: '상태', to: '예정' }, { k: '목표일', to: it.targetDate || '없음' }, { k: '메모', to: it.note || '없음' }
+    ] });
+    state.roadmapDraft = defaultRoadmapDraft(appId);
+    state.confirm = '';
+    toast('로드맵에 “' + it.title + '” 항목을 추가했습니다', 'ok');
+    render();
+  }
+  function deleteRoadmapItem(id) {
+    var appId = state.appId;
+    var a = appById(appId);
+    var list = getRoadmap(appId);
+    var it = list.filter(function (x) { return x.id === id; })[0];
+    if (!it || !a) return;
+    saveRoadmap(appId, list.filter(function (x) { return x.id !== id; }));
+    addActivity('로드맵 항목 삭제 — ' + it.title + ' (' + shortName(a) + ')');
+    addAudit({ kind: 'roadmap.delete', appId: appId, title: '로드맵 항목 삭제 — ' + it.title, changes: [{ k: '항목', from: it.title + ' (' + it.status + ')', to: '삭제됨' }] });
+    state.confirm = '';
+    toast('로드맵 항목을 삭제했습니다', 'ok');
+    render();
   }
 
   /* ════════════════ 뷰: 공지 · 패치노트 ════════════════ */
@@ -2438,7 +2708,7 @@ service cloud.firestore {
     return '<div class="view">'
       + '<header class="view-head"><h1>앱 점검 · 업데이트 설정</h1><p class="lead">앱별 점검 모드와 강제 / 권장(유예 기간) 업데이트 게이트를 설정하고 실제 앱 화면을 미리 봅니다.</p></header>'
       + catSegHTML()
-      + formCard + previewCard + manageCard
+      + formCard + previewCard + manageCard + roadmapSectionHTML(a.id)
       + '<section class="card"><div class="block-head"><h2>' + (state.catFilter === 'all' ? '다른 앱 점검 현황' : cmS.label + ' 앱 점검 현황') + '</h2><span class="cap">점검 상태를 한눈에 봅니다</span></div><div class="app-list">' + rows + '</div></section>'
       + '</div>';
   }
@@ -2767,6 +3037,7 @@ service cloud.firestore {
         trash: trashList()
       },
       configs: cfg,
+      roadmaps: (function () { var o = {}; APPS.forEach(function (a) { var r = lsGet(roadmapKey(a.id), null); if (Array.isArray(r)) o[a.id] = normRoadmapList(r); }); return o; })(),
       notices: allNotices(), coupons: allCoupons(), mails: allMails(),
       audit: allAudit(),
       folders: (function () { var o = {}; CAT_IDS.forEach(function (c) { o[c] = state.folders[c] !== false; }); return o; })(),
@@ -2783,6 +3054,7 @@ service cloud.firestore {
       if (!storedAppToObj(obj.apps.custom[i])) return 'apps.custom[' + i + '] 앱 정의가 올바르지 않습니다.';
     }
     if (obj.configs != null && (typeof obj.configs !== 'object' || Array.isArray(obj.configs))) return 'configs 항목이 올바르지 않습니다.';
+    if (obj.roadmaps != null && (typeof obj.roadmaps !== 'object' || Array.isArray(obj.roadmaps))) return 'roadmaps 항목이 올바르지 않습니다.';
     ['notices', 'coupons', 'mails', 'audit'].forEach(function (k) { if (obj[k] != null && !Array.isArray(obj[k])) return k + ' 목록이 올바르지 않습니다.'; });
     if (obj.notices != null && !Array.isArray(obj.notices)) return 'notices 목록이 올바르지 않습니다.';
     if (obj.coupons != null && !Array.isArray(obj.coupons)) return 'coupons 목록이 올바르지 않습니다.';
@@ -2798,7 +3070,7 @@ service cloud.firestore {
       + '<p class="hint">복원하면 현재 콘솔 데이터(앱 · 설정 · 공지 · 쿠폰 · 우편 · 이력)가 이 백업으로 바뀝니다. 계속할까요?</p>';
   }
   function clearConsoleDataKeys() {
-    var prefixes = ['ac.config.', 'ac.notice.', 'ac.coupon.', 'ac.mail.', 'ac.audit.', 'ac.act.'];
+    var prefixes = ['ac.config.', 'ac.notice.', 'ac.coupon.', 'ac.mail.', 'ac.audit.', 'ac.act.', 'ac.roadmap.'];
     var exact = ['ac.customApps', 'ac.appOverrides', 'ac.archivedBuiltins', 'ac.trashApps', 'ac.folders', 'ac.releaseCheck', 'ac.baseline', 'ac.init.v1'];
     try {
       var del = [];
@@ -2821,6 +3093,12 @@ service cloud.firestore {
     applyCustomColors();
     var cfg = obj.configs || {};
     APPS.forEach(function (a) { if (cfg[a.id]) lsSet('ac.config.' + a.id, cfg[a.id]); else lsSet('ac.config.' + a.id, defaultConfig(a.id)); });
+    /* v2.2 로드맵 복원 — 백업에 roadmaps 가 있으면 그대로, 예전 백업이면 기본값 시드 */
+    var rms = obj.roadmaps && typeof obj.roadmaps === 'object' ? obj.roadmaps : null;
+    APPS.forEach(function (a) {
+      if (rms && Array.isArray(rms[a.id])) lsSet(roadmapKey(a.id), normRoadmapList(rms[a.id]));
+      else ensureRoadmapSeeded(a.id);
+    });
     (obj.notices || []).forEach(function (n) { if (n && n.id) lsSet('ac.notice.' + n.id, n); });
     (obj.coupons || []).forEach(function (c) { if (c && c.appId && c.code) lsSet(couponKey(c.appId, c.code), c); });
     (obj.mails || []).forEach(function (m) { if (m && m.id) lsSet('ac.mail.' + m.id, m); });
@@ -2855,6 +3133,8 @@ service cloud.firestore {
       m['설정 ' + a.id + '.updateMessage'] = c.updateMessage;
       m['설정 ' + a.id + '.forceUpdateMsg'] = c.forceUpdateMsg;
       m['설정 ' + a.id + '.storeUrl'] = c.storeUrl;
+      var rc = roadmapCounts(a.id);
+      m['로드맵 ' + a.id] = '예정 ' + rc['예정'] + ' · 진행중 ' + rc['진행중'] + ' · 완료 ' + rc['완료'];
     });
     allNotices().forEach(function (n) { m['공지 ' + n.id] = (n.visible ? '노출' : '숨김') + ' · ' + n.title + ' · ' + n.appId; });
     allCoupons().forEach(function (c) { m['쿠폰 ' + c.appId + '/' + c.code] = (c.active ? '활성' : '중지') + ' · ' + (c.rewards || []).map(function (r) { return r.type + ' ' + r.n; }).join(', ') + ' · 한도 ' + c.useLimit; });
@@ -2910,6 +3190,7 @@ service cloud.firestore {
     else if (state.view === 'coupons') html = viewCoupons();
     else if (state.view === 'mail') html = viewMail();
     else if (state.view === 'settings') html = viewSettings();
+    else if (state.view === 'roadmap') html = viewRoadmap();
     else if (state.view === 'cs') html = viewCS();
     else if (state.view === 'audit') html = viewAudit();
     else if (state.view === 'backup') html = viewBackup();
@@ -2977,7 +3258,8 @@ service cloud.firestore {
     if (state.view === 'notices') captureNoticeDOM();
     else if (state.view === 'coupons') captureCouponDOM();
     else if (state.view === 'mail') captureMailDOM();
-    else if (state.view === 'settings') readSettingsDOM();
+    else if (state.view === 'settings') { readSettingsDOM(); captureRoadmapDOM(); }
+    else if (state.view === 'roadmap') captureRoadmapDOM();
   }
   function formError(id, msg, fieldId) {
     var el = document.getElementById(id);
@@ -3280,6 +3562,7 @@ service cloud.firestore {
     state.couponDraft = defaultCouponDraft(id); state.couponDraft.appId = id;
     state.mailDraft = defaultMailDraft(id); state.mailDraft.appId = id;
     state.settingsDraft = null;
+    state.roadmapDraft = null;
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
@@ -3379,6 +3662,7 @@ service cloud.firestore {
       saveCustomApps();
       applyCustomColors();
       if (!localStorage.getItem('ac.config.' + id)) lsSet('ac.config.' + id, defaultConfig(id));
+      ensureRoadmapSeeded(id);
       state.folders[cat] = true; saveFolders();
       addAudit({ kind: 'app.add', appId: id, appName: name, title: '앱 추가 — ' + name, changes: [
         { k: '앱 ID', to: id }, { k: '분류', to: catMeta(cat).name }, { k: '최신 버전', to: 'v' + ver }, { k: '최소 지원 버전', to: minV || ver },
@@ -3473,6 +3757,7 @@ service cloud.firestore {
     reloadAppsFromStorage();
     applyCustomColors();
     if (!localStorage.getItem('ac.config.' + t.app.id)) lsSet('ac.config.' + t.app.id, defaultConfig(t.app.id));
+    ensureRoadmapSeeded(t.app.id);
     var restored = appById(t.app.id);
     if (!restored) { toast('앱을 복원하지 못했습니다', 'err'); render(); return; }
     addAudit({ kind: 'app.restore', appId: restored.id, appName: restored.name, title: '앱 복원 — ' + restored.name, changes: [{ k: '등록 상태', from: '보관함', to: '운영 중' }] });
@@ -3492,6 +3777,7 @@ service cloud.firestore {
     lsList('ac.mail.').forEach(function (m) { if (m.appId === id) { lsDel('ac.mail.' + m.id); if (canRemote) remoteDelete('apps/' + id + '/mail_broadcasts', m.id, '우편 삭제(' + id + ')').then(recountSyncFromLocal).catch(function (e) { noteConnError('실서버 삭제 실패', e); }); } });
     lsList('ac.coupon.').forEach(function (c) { if (c.appId === id) { lsDel(couponKey(id, c.code || c.id)); if (canRemote) remoteDelete('apps/' + id + '/coupons', c.code || c.id, '쿠폰 삭제(' + id + ')').then(recountSyncFromLocal).catch(function (e) { noteConnError('실서버 삭제 실패', e); }); } });
     lsDel('ac.config.' + id);
+    lsDel(roadmapKey(id));
     var trash = trashList().filter(function (x) { return x.app.id !== id; }); saveTrashList(trash);
     if (t.custom) { var list = loadCustomApps().filter(function (a) { return a.id !== id; }); lsSet('ac.customApps', list.map(appToStored)); }
     else if (APP_OVERRIDES[id]) { delete APP_OVERRIDES[id]; lsSet('ac.appOverrides', APP_OVERRIDES); }
@@ -3650,6 +3936,26 @@ service cloud.firestore {
         clearFormError('settingsErr'); render();
       })(); break;
 
+      case 'roadmap-switch-app': captureActiveDrafts(); setApp(el.getAttribute('data-app')); break;
+      case 'roadmap-status': (function () {
+        captureActiveDrafts();
+        var appId = state.appId;
+        var list = getRoadmap(appId);
+        var it = list.filter(function (x) { return x.id === id; })[0];
+        if (!it) return;
+        var prev = it.status;
+        var next = ROADMAP_STATUSES[(ROADMAP_STATUSES.indexOf(prev) + 1) % ROADMAP_STATUSES.length];
+        it.status = next; it.updatedAt = Date.now();
+        saveRoadmap(appId, list);
+        addActivity('로드맵 상태 — ' + it.title + ' · ' + prev + ' → ' + next + ' (' + shortName(appById(appId)) + ')');
+        addAudit({ kind: 'roadmap.status', appId: appId, title: '로드맵 상태 변경 — ' + it.title, changes: [{ k: '상태', from: prev, to: next }] });
+        toast('“' + it.title + '” → ' + next, 'ok');
+        state.confirm = '';
+        render();
+      })(); break;
+      case 'roadmap-delete-ask': captureActiveDrafts(); state.confirm = 'roadmap:' + state.appId + ':' + id; render(); break;
+      case 'roadmap-delete': captureActiveDrafts(); deleteRoadmapItem(id); break;
+
       case 'rules-copy': doCopy(RULES_TEXT, 'firestore.rules 규칙을 복사했습니다'); break;
       case 'rules-download': downloadRules(); break;
       case 'audit-clear-ask': openConfirm({ title: '변경 이력 비우기', html: '<div class="kv"><span>모든 변경 이력 ' + allAudit().length + '건을 지웁니다. 되돌릴 수 없습니다.</span></div>', confirmLabel: '이력 비우기', danger: true, action: 'audit-clear', data: {} }); break;
@@ -3697,7 +4003,7 @@ service cloud.firestore {
     reloadAppsFromStorage();
     applyCustomColors();
     state.confirm = ''; state.confirmDialog = null; state.modal = null;
-    state.settingsDraft = null; state.noticeDraft = null; state.couponDraft = null; state.mailDraft = null;
+    state.settingsDraft = null; state.noticeDraft = null; state.couponDraft = null; state.mailDraft = null; state.roadmapDraft = null;
     state.emg = { target: 'all', template: 'regular', until: '', msg: null };
     state.cs = { appId: '', name: '고객님', order: '' };
     state.auditFilterApp = 'all'; state.auditQuery = '';
@@ -3769,6 +4075,7 @@ service cloud.firestore {
       else if (kind === 'coupon') submitCoupon();
       else if (kind === 'mail') submitMail();
       else if (kind === 'settings') saveSettings();
+      else if (kind === 'roadmap') submitRoadmap();
       else if (kind === 'add-app') submitAppForm();
       else if (kind === 'uid') {
         var inp = document.getElementById('uid-input');
@@ -3884,7 +4191,8 @@ service cloud.firestore {
         customApps: APPS.filter(function (a) { return a.custom; }).map(function (a) { return a.id; }),
         sync: state.sync, connError: state.connError,
         auditCount: allAudit().length, auditFilterApp: state.auditFilterApp, auditQuery: state.auditQuery,
-        trashCount: trashList().length, emgTarget: state.emg.target, csAppId: state.cs.appId
+        trashCount: trashList().length, emgTarget: state.emg.target, csAppId: state.cs.appId,
+        roadmapPending: (function () { var o = {}; APPS.forEach(function (a) { ensureRoadmapSeeded(a.id); o[a.id] = pendingRoadmapCount(a.id); }); return o; })()
       };
     },
     apps: function () { return APPS.slice(); },
@@ -3898,6 +4206,11 @@ service cloud.firestore {
     notices: allNotices,
     coupons: allCoupons,
     mails: allMails,
+    roadmaps: function (appId) { if (appId) return getRoadmap(appId); var o = {}; APPS.forEach(function (a) { o[a.id] = getRoadmap(a.id); }); return o; },
+    roadmapDefaults: function () { return JSON.parse(JSON.stringify(ROADMAP_DEFAULTS)); },
+    roadmapPending: pendingRoadmapCount,
+    roadmapCats: ROADMAP_CATS.slice(),
+    roadmapStatuses: ROADMAP_STATUSES.slice(),
     config: getConfig,
     updatePolicy: appUpdatePolicy,
     updatePolicies: function () { return JSON.parse(JSON.stringify(APP_UPDATE_POLICY)); },
