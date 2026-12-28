@@ -677,6 +677,175 @@ service cloud.firestore {
     }
 
     /* ════════════════════════════════════════════════════════════
+       《총무 회비장부》 v2 — Zero-Trust (2026-12-29 게시 · P2 호환 병행)
+       설계: club-ledger/SECURITY_FIX_PLAN.md §3 · 원안: club-ledger/firestore.rules.v2.draft
+       · 과도기(P2~P3) 동안 아래 v1.11 호환 블록(clubs/CL-####)을 함께 유지한다(P4에서 제거).
+         · 128비트 초대 토큰(원문 미저장, SHA-256 hex = club_invites 문서 ID)
+         · 읽기 권한은 총무가 승인한 members/{request.auth.uid} 에서만
+         · PII(계좌·예금주·회원 실명·납부·장부·영수증 목록)는 private/data 에만
+         · list 전면 차단(멤버 목록만 총무 허용) · 모든 쓰기 필드 화이트리스트
+       ════════════════════════════════════════════════════════════ */
+
+    /* 모임 ID: c_ + Base62 22자 (128비트급 난수, 추측 불가) */
+    function validClubId(clubId) {
+      return clubId.matches('c_[0-9A-Za-z]{22}');
+    }
+    /* 초대 토큰 해시: 정규화 토큰의 SHA-256 hex 64자 */
+    function validTokenHash(h) {
+      return h.matches('[0-9a-f]{64}');
+    }
+    function clubPath(clubId) {
+      return /databases/$(database)/documents/clubs/$(clubId);
+    }
+    function isClubOwner(clubId) {
+      return signedIn()
+        && exists(clubPath(clubId))
+        && get(clubPath(clubId)).data.ownerUid == request.auth.uid;
+    }
+    function isApprovedMember(clubId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    /* 1. 초대 인덱스 — 비민감 안내 문서. 토큰 원문은 저장하지 않는다(해시가 문서 ID). */
+    match /club_invites/{tokenHash} {
+      allow get: if signedIn() && validTokenHash(tokenHash) && resource.data.active == true;
+      allow list: if false;
+      allow create: if signedIn()
+        && validTokenHash(tokenHash)
+        && request.resource.data.keys().hasOnly(['clubId', 'name', 'active', 'createdAt', 'updatedAt'])
+        && validClubId(request.resource.data.clubId)
+        && isClubOwner(request.resource.data.clubId)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.active is bool
+        && request.resource.data.createdAt is int
+        && request.resource.data.updatedAt is int;
+      allow update: if signedIn()
+        && validTokenHash(tokenHash)
+        && resource.data.clubId is string
+        && request.resource.data.keys().hasOnly(['clubId', 'name', 'active', 'createdAt', 'updatedAt'])
+        && request.resource.data.clubId == resource.data.clubId
+        && isClubOwner(resource.data.clubId)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.active is bool
+        && request.resource.data.createdAt is int
+        && request.resource.data.updatedAt is int;
+      allow delete: if signedIn() && resource.data.clubId is string && isClubOwner(resource.data.clubId);
+    }
+
+    /* 2. 모임 메타(비민감 설정) — 승인된 멤버·총무만 단건 get, 목록 차단 */
+    match /clubs/{clubId} {
+      allow get: if validClubId(clubId) && (isClubOwner(clubId) || isApprovedMember(clubId));
+      allow list: if false;
+      allow create: if signedIn()
+        && validClubId(clubId)
+        && request.resource.data.keys().hasOnly(['name', 'defaultFee', 'dueDay', 'dueAlarmEnabled', 'shareNames', 'ownerUid', 'schema', 'updatedAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.defaultFee is int
+        && request.resource.data.dueDay is string
+        && request.resource.data.dueDay.size() <= 10
+        && request.resource.data.dueAlarmEnabled is bool
+        && request.resource.data.shareNames is bool
+        && request.resource.data.schema == 2
+        && request.resource.data.updatedAt is int;
+      allow update: if validClubId(clubId)
+        && isClubOwner(clubId)
+        && request.resource.data.keys().hasOnly(['name', 'defaultFee', 'dueDay', 'dueAlarmEnabled', 'shareNames', 'ownerUid', 'schema', 'updatedAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.defaultFee is int
+        && request.resource.data.dueDay is string
+        && request.resource.data.dueDay.size() <= 10
+        && request.resource.data.dueAlarmEnabled is bool
+        && request.resource.data.shareNames is bool
+        && request.resource.data.schema == 2
+        && request.resource.data.updatedAt is int;
+      allow delete: if validClubId(clubId) && isClubOwner(clubId);
+
+      /* 2-1. uid 기반 멤버십 — 입장 요청(pending)은 본인만, 승인·회수·매칭은 총무만 */
+      match /members/{uid} {
+        allow get: if signedIn() && validClubId(clubId) && (request.auth.uid == uid || isClubOwner(clubId));
+        allow list: if signedIn() && validClubId(clubId) && isClubOwner(clubId);
+        allow create: if signedIn()
+          && validClubId(clubId)
+          && (
+            /* 본인 입장 요청: 이름만 입력, memberId 비움, pending */
+            (request.auth.uid == uid
+              && request.resource.data.keys().hasOnly(['role', 'status', 'memberId', 'displayName', 'requestedAt', 'updatedAt'])
+              && request.resource.data.role == 'member'
+              && request.resource.data.status == 'pending'
+              && request.resource.data.memberId == ''
+              && request.resource.data.displayName is string
+              && request.resource.data.displayName.size() > 0
+              && request.resource.data.displayName.size() <= 20
+              && request.resource.data.requestedAt is int
+              && request.resource.data.updatedAt is int)
+            /* 총무가 직접 승인·초대 (본인 owner 문서 포함) */
+            || (isClubOwner(clubId)
+              && request.resource.data.keys().hasOnly(['role', 'status', 'memberId', 'displayName', 'requestedAt', 'approvedAt', 'updatedAt'])
+              && ((request.resource.data.role == 'owner' && uid == request.auth.uid && request.resource.data.status == 'approved')
+                  || (request.resource.data.role == 'member' && request.resource.data.status == 'approved'))
+              && request.resource.data.memberId is string
+              && request.resource.data.memberId.size() <= 40
+              && request.resource.data.displayName is string
+              && request.resource.data.displayName.size() <= 20
+              && request.resource.data.requestedAt is int
+              && request.resource.data.approvedAt is int
+              && request.resource.data.updatedAt is int)
+          );
+        allow update: if validClubId(clubId) && isClubOwner(clubId)
+          && request.resource.data.keys().hasOnly(['role', 'status', 'memberId', 'displayName', 'requestedAt', 'approvedAt', 'updatedAt'])
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status in ['approved', 'revoked', 'pending']
+          && request.resource.data.memberId is string
+          && request.resource.data.memberId.size() <= 40
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() <= 20
+          && request.resource.data.updatedAt is int;
+        allow delete: if validClubId(clubId) && isClubOwner(clubId);
+      }
+
+      /* 2-2. PII 장부 (계좌·예금주·회원 실명·납부·장부·hmemo·영수증 목록) — 승인 멤버·총무만 */
+      match /private/{docId} {
+        allow get: if docId == 'data' && validClubId(clubId) && (isClubOwner(clubId) || isApprovedMember(clubId));
+        allow list: if false;
+        allow create, update: if docId == 'data'
+          && validClubId(clubId)
+          && isClubOwner(clubId)
+          && request.resource.data.keys().hasOnly(['payload', 'updatedAt'])
+          && request.resource.data.payload is string
+          && request.resource.data.payload.size() <= 900000
+          && request.resource.data.updatedAt is int;
+        allow delete: if docId == 'data' && validClubId(clubId) && isClubOwner(clubId);
+      }
+
+      /* 2-3. 영수증 이미지 — 승인 멤버·총무만 읽기, 쓰기는 총무만 */
+      match /receipts/{rid} {
+        allow get: if rid.matches('[A-Za-z0-9_-]{6,40}') && validClubId(clubId) && (isClubOwner(clubId) || isApprovedMember(clubId));
+        allow list: if false;
+        allow create, update: if rid.matches('[A-Za-z0-9_-]{6,40}')
+          && validClubId(clubId)
+          && isClubOwner(clubId)
+          && request.resource.data.keys().hasOnly(['dataUrl', 'updatedAt'])
+          && request.resource.data.dataUrl is string
+          && request.resource.data.dataUrl.size() <= 480000
+          && request.resource.data.dataUrl.matches('data:image/(jpeg|png);base64,.*')
+          && request.resource.data.updatedAt is int;
+        allow delete: if rid.matches('[A-Za-z0-9_-]{6,40}') && validClubId(clubId) && isClubOwner(clubId);
+      }
+    }
+
+    /* ════════════════════════════════════════════════════════════
        《총무 회비장부》 규칙 — v1.11 보안 강화 (기존 v1.10 앱과 100% 호환)
        · v1.6 원본 규칙 줄은 그대로 두고, 쓰기 필드 화이트리스트(hasOnly)·길이 상한만 추가했다.
        · 모임 문서 최상위 필드는 code · ownerUid · name · updatedAt · payload 뿐이고

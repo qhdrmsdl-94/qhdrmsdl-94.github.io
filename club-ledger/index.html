@@ -655,6 +655,21 @@ canvas.hw-mini{display:block;width:168px;max-width:70%;height:44px;background:#f
 .recpen-wrap{display:flex;justify-content:center;background:#fff;border-radius:12px;overflow:hidden;min-width:0;}
 canvas#recpen-canvas{display:block;background:#fff;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none;}
 
+/* v2 Zero-Trust — 구버전 보안 코드 배너 · v2 멤버 승인 UI */
+.legacy-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#FFF4E5;color:#7A4A00;border:1px solid #F3D19C;font-size:12.5px;font-weight:700;line-height:1.4;}
+.legacy-banner[hidden]{display:none;}
+.legacy-banner .btn{flex:none;}
+.invite-code{overflow-wrap:anywhere;word-break:break-all;}
+.v2-warn{margin-top:8px;padding:10px 12px;border-radius:12px;background:#FFF4E5;color:#7A4A00;border:1px solid #F3D19C;font-size:12.5px;line-height:1.5;}
+.v2-members-title{margin:10px 0 4px;font-size:12.5px;font-weight:800;color:var(--quiet);letter-spacing:.01em;}
+.v2-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line, #E6E8ED);min-width:0;}
+.v2-row:first-of-type{border-top:0;}
+.v2-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;}
+.v2-row-main b{font-size:14px;}
+.v2-row-main .quiet{font-size:11.5px;color:var(--quiet);overflow-wrap:anywhere;}
+.v2-row .btn{flex:none;}
+.pending-meta{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--fill);font-size:12.5px;line-height:1.6;overflow-wrap:anywhere;}
+.pending-meta code,.v2-uid code{font-size:11.5px;word-break:break-all;}
 @media (prefers-reduced-motion: reduce){
   *{transition:none !important;animation:none !important;}
 }
@@ -711,6 +726,12 @@ canvas#recpen-canvas{display:block;background:#fff;touch-action:none;cursor:cros
     <button type="button" class="iconbtn" id="settings-btn" data-act="open-settings" aria-label="모임 설정"><svg class="glyph" aria-hidden="true"><use href="#glyph-settings"></use></svg></button>
   </div>
 </header>
+
+<!-- v2 Zero-Trust: 구버전 4자리 코드로 열었을 때 상단 안내 배너 -->
+<div class="legacy-banner" id="legacy-banner" role="status" hidden>
+  <span id="legacy-banner-text">구버전 보안 코드 — 총무가 v2로 업그레이드하면 안전해집니다</span>
+  <button type="button" class="btn secondary small" id="legacy-upgrade-btn" data-act="upgrade-v2" hidden>🔒 보안 업그레이드 (v2)</button>
+</div>
 
 <!-- 팀원 보기 전용 배너 (읽기 전용 모드 · 미리보기) -->
 <div class="member-banner" id="member-banner" hidden>
@@ -1079,14 +1100,15 @@ canvas#recpen-canvas{display:block;background:#fff;touch-action:none;cursor:cros
     <div class="gate-or"><span>또는</span></div>
     <section class="gate-card gate-join" id="gate-join-card" aria-labelledby="gate-join-title">
       <h2 class="gate-join-title" id="gate-join-title">초대 코드로 모임 들어가기</h2>
-      <p class="gate-note" id="gate-join-note" style="margin-top:4px">총무에게 받은 초대 코드(CL-####)를 넣으면 팀원 전용 화면이 열려요. 내 이름을 고르면 다음부터는 바로 들어와요.</p>
+      <p class="gate-note" id="gate-join-note" style="margin-top:4px">총무에게 받은 초대 토큰(CL2-…)을 넣으면 팀원 전용 화면이 열려요. 처음에는 본인 이름을 입력하고 총무 승인을 받아요. 구버전 코드(CL-####)도 호환됩니다.</p>
       <p class="gate-direct-note" id="gate-direct-note" hidden></p>
       <div class="input-row" id="gate-join-row" style="margin-top:10px">
-        <input type="text" class="input join-code" id="gate-join-code" maxlength="10" placeholder="예) CL-4829" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="모임 초대 코드">
+        <input type="text" class="input join-code" id="gate-join-code" maxlength="40" placeholder="예) CL2-7KQ2M9X4VJ8H3B6T0DR5EW" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="모임 초대 토큰">
       </div>
       <button type="button" class="btn primary block" id="gate-join-btn" data-act="gate-join-lookup" style="margin-top:8px">초대 코드로 들어가기</button>
       <p class="join-msg" id="gate-join-msg" role="alert"></p>
       <div class="gate-namebox" id="gate-join-names" hidden></div>
+      <div class="gate-namebox" id="gate-pending-box" hidden></div>
     </section>
     <div class="gate-skip-wrap">
       <button type="button" class="gate-skip" id="gate-skip-btn" data-act="gate-skip">로그인 없이 바로 쓰기</button>
@@ -1390,6 +1412,7 @@ function formatPhone(raw){
    ============================================================ */
 var LS_INDEX = 'cl-index', LS_THEME = 'cl-theme', LS_MVIEW = 'cl-mview', LS_MASK = 'cl-mask';
 var LS_ONBOARD = 'cl-onboard', LS_CLOUD_ON = 'cl-cloud-on', LS_CAUTH = 'cl-cloud-auth', LS_CLOUDRIDS = 'cl-cloud-rids';
+var LS_PENDING = 'cl-pending', LS_DOCS2 = 'cl-cloud-docs2';
 /* v1.5 Firebase (Spark 무료 플랜) — 프로젝트 gongsu-calc-518113 · Firestore asia-northeast3(서울) */
 var FB = {
   apiKey: 'AIzaSyBtGEL43Y-rxT8y6SpmFA6Dz7c06X7PsKw',
@@ -1456,7 +1479,8 @@ var openSheetId = null;
 var toastTimer = null;
 var memoTimer = null;
 var DUE = { s: { dueDay: null, custom: false, alarm: true }, nc: { dueDay: null, custom: false, alarm: true } };
-var CLOUD = { enabled: false, state: 'off', lastSyncAt: 0, lastError: '', busy: false, again: false, timer: null, pollTimer: null, pendingGoogle: false, syncedRids: {}, docKnown: {}, memberStatus: '', memberNote: '', memberAt: 0 };
+var CLOUD = { enabled: false, state: 'off', lastSyncAt: 0, lastError: '', busy: false, again: false, timer: null, pollTimer: null, pendingTimer: null, pendingGoogle: false, syncedRids: {}, docKnown: {}, docKnown2: {}, members: null, membersAt: 0, membersClubId: '', upgrading: false, rotating: false, memberStatus: '', memberNote: '', memberAt: 0 };
+var PENDING = null;        /* v2 멤버 가입 승인 대기 { token, clubId, clubName, uid, displayName, status } */
 var GATE = { cid: '', mid: '', members: [], source: '', code: '', clubName: '', payload: null, updatedAt: 0 };
 var MEMBER_WATCH = null;   /* v1.6 팀원 백그라운드 변경 알림 상태 (window.__clubLedgerMemberWatchState) */
 /* v1.7 회의 메모 · 손글씨 펜 · 영수증 펜 표시 */
@@ -1466,13 +1490,67 @@ var RP = null;             /* 영수증 펜 편집 상태 { img, dataUrl } */
 var PNG_BACK_TO_MEMO = false; /* 회의 메모 PNG 미리보기를 닫으면 회의 메모 시트로 복귀 */
 var mmTextTimer = null, mmPadTimer = null, mmResizeTimer = null;
 
-function genInviteCode(){ return 'CL-' + ('0000' + Math.floor(Math.random() * 10000)).slice(-4); }
+/* ============================================================
+   v2 Zero-Trust — 128비트 랜덤 초대 토큰 · clubId · SHA-256 해시
+   · 토큰: CL2- + Base62 22자(≈131비트, crypto.getRandomValues)
+   · 원문은 서버에 저장하지 않고 SHA-256 hex(64자)만 club_invites/{tokenHash} 문서 ID로 저장
+   · 구버전 4자리 코드(CL-####)는 호환 폴백 전용으로만 읽는다
+   ============================================================ */
+var B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+function randomBase62(n){
+  if (typeof crypto === 'undefined' || !crypto.getRandomValues){
+    throw new Error('이 브라우저에서는 안전한 난수(Web Crypto)를 쓸 수 없어요. 최신 크롬·웹뷰에서 열어 주세요.');
+  }
+  var out = '', guard = 0;
+  while (out.length < n){
+    if (guard++ > 200) throw new Error('난수 생성에 실패했어요');
+    var buf = new Uint8Array(n * 2);
+    crypto.getRandomValues(buf);
+    for (var i = 0; i < buf.length && out.length < n; i++){
+      /* 거부 샘플링: 248 = 62*4 이므로 248 이상은 버려 편향을 없앤다 */
+      if (buf[i] < 248) out += B62.charAt(buf[i] % 62);
+    }
+  }
+  return out;
+}
+function genInviteToken(){ return 'CL2-' + randomBase62(22); }
+function genClubId(){ return 'c_' + randomBase62(22); }
 function normInviteKey(s){ return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-function normalizeInviteCode(s){
+/* 토큰 정규화: 공백·하이픈 제거, 접두어 CL2만 대문자 고정, 본문 Base62 22자는 대소문자를 구분한다 */
+function normalizeInviteToken(s){
+  var raw = String(s || '').trim().replace(/[\s\-_]+/g, '');
+  if (raw.length === 25 && raw.slice(0, 3).toUpperCase() === 'CL2' && /^[0-9A-Za-z]{22}$/.test(raw.slice(3))){
+    return 'CL2-' + raw.slice(3);
+  }
+  return '';
+}
+/* 구버전 4자리 코드 정규화 (호환 폴백 전용) */
+function normalizeLegacyCode(s){
   var t = normInviteKey(s);
   if (/^CL\d{4}$/.test(t)) return 'CL-' + t.slice(2);
   if (/^\d{4}$/.test(t)) return 'CL-' + t;
   return '';
+}
+function isV2Token(s){ return /^CL2-[0-9A-Za-z]{22}$/.test(String(s || '')); }
+function isLegacyCode(s){ return /^CL-\d{4}$/.test(String(s || '')); }
+function normalizeInviteCode(s){
+  var tok = normalizeInviteToken(s);
+  if (tok) return tok;
+  return normalizeLegacyCode(s);
+}
+function genInviteCode(){ return genInviteToken(); }
+function sha256Hex(text){
+  return new Promise(function(resolve, reject){
+    try {
+      if (typeof crypto === 'undefined' || !crypto.subtle || !crypto.subtle.digest){ reject({ code: 'nocrypto' }); return; }
+      var data = new TextEncoder().encode(String(text));
+      crypto.subtle.digest('SHA-256', data).then(function(buf){
+        var bytes = new Uint8Array(buf), out = '';
+        for (var i = 0; i < bytes.length; i++) out += ('0' + bytes[i].toString(16)).slice(-2);
+        resolve(out);
+      }).catch(reject);
+    } catch(e){ reject(e); }
+  });
 }
 function inMemberMode(){ return !!MVIEW; }
 function isPreviewView(){ return !!(MVIEW && MVIEW.preview); }
@@ -1489,14 +1567,13 @@ function currentMember(){
   return { m: m, p: p, status: st, fee: fee, amount: amt };
 }
 function findClubByCode(raw){
-  var key = normInviteKey(raw);
-  if (!key) return null;
   var nk = normInviteKey(normalizeInviteCode(raw));
+  if (!nk) return null;
   for (var i = 0; i < IDX.clubs.length; i++){
     var c = readClub(IDX.clubs[i].id);
     if (!c) continue;
     var ck = normInviteKey(c.inviteCode);
-    if (ck === key || (nk && ck === nk)) return c;
+    if (ck === nk) return c;
   }
   return null;
 }
@@ -1811,6 +1888,21 @@ function formatMoneyInput(el){
    렌더링 — 헤더 · 월바 · 탭
    ============================================================ */
 function renderHeader(){ $('#club-title').textContent = S.club.name; }
+/* v2: 구버전(4자리 코드) 클라우드 세션이면 상단 안내 배너를 항상 보여준다 */
+function usingLegacyCloud(){
+  if (MVIEW && MVIEW.cloud && !MVIEW.v2) return true;
+  if (!inMemberMode() && CLOUD.enabled && S.club && isLegacyCode(cloudNormCode(S.club.inviteCode))) return true;
+  return false;
+}
+function renderLegacyBanner(){
+  var b = $('#legacy-banner'); if (!b) return;
+  var show = usingLegacyCloud();
+  b.hidden = !show;
+  if (!show) return;
+  var txt = $('#legacy-banner-text');
+  if (txt) txt.textContent = '구버전 보안 코드 — 총무가 v2로 업그레이드하면 안전해집니다';
+  var btn = $('#legacy-upgrade-btn'); if (btn) btn.hidden = !!inMemberMode();
+}
 function renderMonthBar(){
   $('#month-label').textContent = monthLabel(S.ym);
   var mi = $('#month-input'); if (mi.value !== S.ym) mi.value = S.ym;
@@ -1819,6 +1911,7 @@ function renderMonthBar(){
 function renderAll(){
   renderHeader();
   renderMonthBar();
+  renderLegacyBanner();
   renderSummary();
   renderFees();
   renderLedger();
@@ -2995,7 +3088,7 @@ function switchMyName(mid){
   if (!m) return;
   MVIEW.mid = mid;
   if (!MVIEW.preview){
-    if (MVIEW.simple) LS.set(LS_MVIEW, JSON.stringify({ cid: MVIEW.cid, mid: mid, simple: true, cloud: !!MVIEW.cloud, code: MVIEW.code || '', prevId: MVIEW.prevId || '' }));
+    if (MVIEW.simple) LS.set(LS_MVIEW, JSON.stringify({ cid: MVIEW.cid, mid: mid, simple: true, cloud: !!MVIEW.cloud, v2: !!MVIEW.v2, clubId: MVIEW.clubId || '', clubName: MVIEW.clubName || '', code: MVIEW.code || '', uid: MVIEW.uid || '', prevId: MVIEW.prevId || '' }));
     else LS.set(LS_MVIEW, JSON.stringify({ cid: MVIEW.cid, mid: mid }));
     if (MVIEW.cloud && MVIEW.code) rememberMemberForCode(MVIEW.code, mid);
   }
@@ -3026,31 +3119,77 @@ function initInviteSel(){
 var INVITE_WEB_BASE = 'https://qhdrmsdl-94.github.io/club-ledger/';
 var PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.bongwi.clubledger';
 function inviteWebUrl(code){
-  var nc = normalizeInviteCode(code) || String(code || '').trim().toUpperCase();
+  var tok = normalizeInviteToken(code);
+  if (tok) return INVITE_WEB_BASE + '?invite=' + encodeURIComponent(tok);
+  var nc = normalizeLegacyCode(code) || String(code || '').trim().toUpperCase();
   return INVITE_WEB_BASE + '?code=' + encodeURIComponent(nc);
 }
 function inviteSmsBody(){
   var code = S.club.inviteCode || '';
+  var v2 = isV2Token(code);
   return S.club.name + ' 회비장부 초대 코드: ' + code +
-    '\n총무 회비장부 첫 화면에서 [초대 코드로 들어가기]를 눌러 이 코드를 넣고 본인 이름을 선택해 주세요.' +
+    '\n총무 회비장부 첫 화면에서 [초대 코드로 들어가기]를 눌러 이 코드를 넣고 ' + (v2 ? '본인 이름을 입력해 총무 승인을 받아 주세요.' : '본인 이름을 선택해 주세요.') +
     '\n▶ 아이폰·PC·앱 설치 없이 바로 열기: ' + inviteWebUrl(code);
 }
 function inviteSelMembers(){
   return S.members.filter(function(m){ return !!m.phone && !!INV.sel[m.id]; });
 }
+function v2MembersCardHtml(prefix){
+  var auth = cloudLoadAuth();
+  var myUid = (auth && auth.uid) || '';
+  var list = (CLOUD.membersClubId && S.club && CLOUD.membersClubId === S.club.clubId) ? CLOUD.members : null;
+  var h = '<div class="invite-card" id="' + prefix + '-v2-card">' +
+    '<div class="card-h"><h2 class="card-t">v2 멤버 · 가입 승인</h2><button type="button" class="linkbtn" data-act="v2-refresh-members" id="' + prefix + '-v2-refresh">새로고침</button></div>';
+  h += '<p class="hint v2-uid" id="' + prefix + '-v2-uid">내 기기 UID: <code>' + esc(myUid || '-') + '</code> · ' + (CLOUD.enabled ? '승인 상태: ' + (myUid ? '총무(owner)' : '로그인 중…') : '승인 상태: 총무 기기') + '</p>';
+  if (!CLOUD.enabled){
+    h += '<p class="hint">클라우드 동기화를 켜면 초대 토큰이 서버에 등록되고 팀원 승인을 받을 수 있어요.</p></div>';
+    return h;
+  }
+  if (!list){
+    h += '<p class="hint v2-members-empty">멤버 목록을 불러오는 중… <button type="button" class="linkbtn" data-act="v2-refresh-members" id="' + prefix + '-v2-refresh">새로고침</button></p></div>';
+    return h;
+  }
+  var pending = list.filter(function(m){ return m.status === 'pending'; });
+  var approved = list.filter(function(m){ return m.status === 'approved' && m.role !== 'owner'; });
+  h += '<div class="v2-members-title">가입 대기 ' + pending.length + '명</div>';
+  if (!pending.length) h += '<p class="hint">가입 대기 중인 팀원이 없어요.</p>';
+  pending.forEach(function(m){
+    var nm = m.displayName || '(이름 없음)';
+    h += '<div class="v2-row" data-uid="' + esc(m.uid) + '">' +
+      '<div class="v2-row-main"><b>' + esc(nm) + '</b><span class="quiet">' + esc(m.uid) + '</span></div>' +
+      '<button type="button" class="btn primary small" data-act="v2-approve" data-uid="' + esc(m.uid) + '" id="' + prefix + '-approve-' + esc(m.uid) + '">승인</button>' +
+      '<button type="button" class="btn secondary small" data-act="v2-reject" data-uid="' + esc(m.uid) + '">거절</button>' +
+      '</div>';
+  });
+  h += '<div class="v2-members-title">승인된 팀원 ' + approved.length + '명</div>';
+  if (!approved.length) h += '<p class="hint">승인된 팀원이 아직 없어요.</p>';
+  approved.forEach(function(m){
+    var nm2 = m.displayName || '(이름 없음)';
+    h += '<div class="v2-row" data-uid="' + esc(m.uid) + '">' +
+      '<div class="v2-row-main"><b>' + esc(nm2) + '</b><span class="quiet">' + (m.memberId ? ('회원 매칭 ' + esc(m.memberId)) : '회원 미매칭') + '</span></div>' +
+      '<button type="button" class="btn secondary small" data-act="v2-revoke" data-uid="' + esc(m.uid) + '">회수</button>' +
+      '</div>';
+  });
+  h += '</div>';
+  return h;
+}
 function inviteControlsHtml(prefix){
   var code = S.club.inviteCode || '';
+  var v2 = isV2Token(code);
   var on = clubShareNames();
   var h = '';
   h += '<div class="invite-card" id="' + prefix + '-code-card">' +
-    '<div class="flabel">모임 초대 코드</div>' +
+    '<div class="flabel">' + (v2 ? '모임 초대 토큰 (v2 · 128비트)' : '모임 초대 코드 (구버전 4자리)') + '</div>' +
     '<div class="invite-code" id="' + prefix + '-code">' + esc(code) + '</div>' +
     '<div class="btnrow" style="margin-top:10px">' +
-      '<button type="button" class="btn secondary small" data-act="new-invite-code" id="' + prefix + '-new-code">' + GLY('repeat') + '새 코드 발급</button>' +
+      '<button type="button" class="btn secondary small" data-act="new-invite-code" id="' + prefix + '-new-code">' + GLY('repeat') + (v2 ? '토큰 재발급' : '새 코드 발급') + '</button>' +
       '<button type="button" class="btn secondary small" data-act="copy-invite-code" id="' + prefix + '-copy-code">' + GLY('share') + '코드 복사</button>' +
     '</div>' +
     '<button type="button" class="btn secondary small block" data-act="copy-invite-link" id="' + prefix + '-copy-link" style="margin-top:8px">' + GLY('link') + '초대 링크 복사</button>' +
-    '<p class="hint">팀원은 첫 화면의 [초대 코드로 들어가기]에 이 코드를 넣고 본인 이름을 선택해 입장해요. 또는 [초대 링크 복사]로 보낸 링크를 누르면 코드 입력 없이 바로 열려요.</p>' +
+    (v2
+      ? '<p class="hint">팀원은 [초대 링크 복사]로 보낸 링크를 열거나 [초대 코드로 들어가기]에 이 토큰을 넣어 본인 이름을 입력하고, 총무가 [승인]을 누르면 장부가 열려요. 토큰 재발급 시 이전 링크는 즉시 무효가 돼요.</p>'
+      : '<div class="v2-warn">🔒 구버전 보안 코드 — 총무가 v2로 업그레이드하면 안전해집니다<br>4자리 코드는 추측될 수 있어요. [🔒 보안 업그레이드 (v2)]를 누르면 기존 자료를 그대로 복제해 안전한 구조로 옮겨요. (기존 코드·자료는 지우지 않아요)</div>' +
+        '<button type="button" class="btn primary small block" data-act="upgrade-v2" id="' + prefix + '-upgrade-v2" style="margin-top:8px">🔒 보안 업그레이드 (v2)</button>') +
   '</div>';
   h += '<div class="invite-card" id="' + prefix + '-share-card">' +
     '<div class="switch-row">' +
@@ -3087,13 +3226,15 @@ function inviteControlsHtml(prefix){
       var to = sel.map(function(m){ return digitsOnly(m.phone); });
       var body = inviteSmsBody();
       h += '<a class="btn primary block" id="' + prefix + '-invite-sms" data-invite-sms="1" data-act="sms" data-to="' + esc(to.join(',')) + '" data-body="' + esc(body) + '" href="' + esc(smsHref(to, body)) + '" style="margin-top:10px">' + GLY('phone') + '초대 문자 보내기 (' + sel.length + '명)</a>' +
-        '<p class="hint" id="' + prefix + '-sms-hint">문자 앱이 열리면 그대로 보내 주세요. 초대 코드와 웹 바로 보기 링크(https://qhdrmsdl-94.github.io/club-ledger/?code=' + esc(code) + ')가 함께 들어가요.</p>';
+        '<p class="hint" id="' + prefix + '-sms-hint">문자 앱이 열리면 그대로 보내 주세요. 초대 코드와 웹 바로 보기 링크(' + esc(inviteWebUrl(code)) + ')가 함께 들어가요.</p>';
     } else {
       h += '<button type="button" class="btn primary block" id="' + prefix + '-invite-sms" disabled data-act="invite-sms-none" style="margin-top:10px">' + GLY('phone') + '초대 문자 보내기 (0명)</button>' +
         '<p class="hint" id="' + prefix + '-sms-hint">' + (withPhones.length ? '초대 문자를 보낼 회원을 선택해 주세요.' : '전화번호가 등록된 회원이 없어요. 회원 관리에서 번호를 넣어 주세요.') + '</p>';
     }
   }
   h += '</div>';
+  /* v2: 가입 대기 승인 · 승인된 멤버 회수 */
+  if (v2) h += v2MembersCardHtml(prefix);
   /* v1.5: Firebase 클라우드 동기화 상태 */
   h += cloudSyncCardHtml(prefix);
   return h;
@@ -3102,6 +3243,7 @@ function renderInviteSheet(){
   var body = $('#invite-body'); if (!body) return;
   var prevScroll = body.scrollTop;
   var h = inviteControlsHtml('iv');
+  maybeLoadMembers();
   var mems = membersInMonth(S.members, S.ym);
   if (!mems.length) mems = S.members;
   var ymPay = (S.months[S.ym] && S.months[S.ym].payments) || {};
@@ -3129,6 +3271,7 @@ function renderSettingsInviteBox(){
   var box = $('#settings-invite-box'); if (!box) return;
   box.innerHTML = '<div class="invite-box-title"><h3>팀원 초대 · 공개 설정</h3></div>' + inviteControlsHtml('st') +
     '<button type="button" class="btn secondary block" data-act="open-invite" id="settings-open-invite" style="margin-top:10px">' + GLY('user') + '팀원 초대 시트 열기</button>';
+  maybeLoadMembers();
 }
 function refreshInviteUi(){
   if (openSheetId === 'sheet-invite') renderInviteSheet();
@@ -3138,6 +3281,7 @@ function refreshInviteUi(){
 function openInviteSheet(){
   if (inMemberMode()) return;
   initInviteSel();
+  CLOUD.membersAt = 0;
   renderInviteSheet();
   openSheet('sheet-invite');
 }
@@ -3157,6 +3301,10 @@ function toggleShareNames(){
 }
 function newInviteCode(){
   if (inMemberMode()) return;
+  if (isV2Token(S.club.inviteCode)){
+    try { rotateInviteTokenV2(); } catch(e){ showToast('토큰을 재발급하지 못했어요 · 최신 브라우저에서 열어 주세요'); }
+    return;
+  }
   var cur = normInviteKey(S.club.inviteCode);
   var next = genInviteCode(), tries = 0;
   while (tries++ < 50){
@@ -3197,9 +3345,9 @@ function copyAccount(){
 function renderJoinBoxHtml(scope){
   return '<div class="join-box" id="' + scope + '-join-box" data-scope="' + scope + '">' +
     '<div class="card-h" style="margin-bottom:4px"><h3 class="join-title">초대 코드로 들어가기</h3><span class="quiet">팀원용</span></div>' +
-    '<p class="hint" style="margin-top:0">총무에게 받은 6자리 초대 코드를 넣고 본인 이름을 고르면 팀원 보기(읽기 전용)로 들어가요.</p>' +
+    '<p class="hint" style="margin-top:0">총무에게 받은 초대 토큰(CL2-…)을 넣으면 v2 승인 화면이 열려요. 구버전 코드(CL-####)는 이름을 고르는 팀원 보기로 들어가요.</p>' +
     '<div class="input-row" style="margin-top:8px">' +
-      '<input type="text" class="input join-code" data-scope="' + scope + '" id="join-code-' + scope + '" maxlength="10" placeholder="예) CL-4829" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="모임 초대 코드">' +
+      '<input type="text" class="input join-code" data-scope="' + scope + '" id="join-code-' + scope + '" maxlength="40" placeholder="예) CL2-7KQ2M9X4VJ8H3B6T0DR5EW" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="모임 초대 토큰">' +
     '</div>' +
     '<button type="button" class="btn primary block" data-act="join-lookup" data-scope="' + scope + '" id="join-lookup-' + scope + '" style="margin-top:8px">초대 코드로 들어가기</button>' +
     '<p class="join-msg" data-scope="' + scope + '"></p>' +
@@ -3231,6 +3379,15 @@ function joinLookup(scope){
   var raw = inp ? inp.value : '';
   var c = findClubByCode(raw);
   if (!c){
+    /* v2 토큰이 이 기기의 모임이 아니면 게이트의 승인 흐름으로 안내 */
+    if (normalizeInviteToken(raw)){
+      if (msg) msg.textContent = '';
+      closeSheet();
+      showGate();
+      var gi = $('#gate-join-code'); if (gi) gi.value = raw;
+      gateJoinLookup();
+      return;
+    }
     if (msg) msg.textContent = raw.replace(/\s/g, '') ? '초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.' : '초대 코드를 입력해 주세요.';
     if (inp) try { inp.focus(); } catch(e){}
     return;
@@ -3273,6 +3430,9 @@ function cloudLoadRids(){ try { var o = JSON.parse(LS.get(LS_CLOUDRIDS, '{}') ||
 function cloudSaveRids(){ try { LS.set(LS_CLOUDRIDS, JSON.stringify(CLOUD.syncedRids || {})); } catch(e){} }
 function cloudLoadDocs(){ try { var o = JSON.parse(LS.get('cl-cloud-docs', '{}') || '{}'); return (o && typeof o === 'object') ? o : {}; } catch(e){ return {}; } }
 function cloudSaveDocs(){ try { LS.set('cl-cloud-docs', JSON.stringify(CLOUD.docKnown || {})); } catch(e){} }
+function cloudLoadDocs2(){ try { var o = JSON.parse(LS.get(LS_DOCS2, '{}') || '{}'); return (o && typeof o === 'object') ? o : {}; } catch(e){ return {}; } }
+function cloudSaveDocs2(){ try { LS.set(LS_DOCS2, JSON.stringify(CLOUD.docKnown2 || {})); } catch(e){} }
+function fsBool(v){ return { booleanValue: !!v }; }
 function fsInt(v){ return { integerValue: String(Math.round(Number(v) || 0)) }; }
 function fsStr(v){ return { stringValue: String(v == null ? '' : v) }; }
 
@@ -3347,13 +3507,168 @@ function cloudGetClub(code){
     return { ok: true, code: nc, ownerUid: (f.ownerUid && f.ownerUid.stringValue) || '', updatedAt: parseInt((f.updatedAt && f.updatedAt.integerValue) || '0', 10) || 0, name: (f.name && f.name.stringValue) || payload.name || '', payload: payload };
   });
 }
-function cloudBuildPayload(club, members, months, rids){
+
+/* ============================================================
+   v2 Zero-Trust — Firestore 경로 · 함수
+     club_invites/{tokenHash}             { clubId, name, active, createdAt, updatedAt }
+     clubs/{clubId}                        { name, defaultFee, dueDay, dueAlarmEnabled, shareNames, ownerUid, schema:2, updatedAt }
+     clubs/{clubId}/members/{uid}          { role, status(pending|approved|revoked), memberId, displayName, requestedAt, approvedAt, updatedAt }
+     clubs/{clubId}/private/data           { payload(계좌·예금주·회원 실명·납부·장부·영수증 목록), updatedAt }
+     clubs/{clubId}/receipts/{rid}         { dataUrl, updatedAt }
+   · 초대 토큰 원문은 서버에 저장하지 않는다(해시가 문서 ID)
+   ============================================================ */
+function cloudAuthHeaders(a){ return { Authorization: 'Bearer ' + (a && a.idToken || '') }; }
+function cloudClubUrl(clubId){ return FB_FIRESTORE + '/clubs/' + encodeURIComponent(clubId); }
+function cloudPrivateUrl(clubId){ return cloudClubUrl(clubId) + '/private/data'; }
+function cloudMemberDocUrl(clubId, uid){ return cloudClubUrl(clubId) + '/members/' + encodeURIComponent(uid); }
+function cloudMembersColUrl(clubId){ return cloudClubUrl(clubId) + '/members'; }
+function cloudReceiptUrlV2(clubId, rid){ return cloudClubUrl(clubId) + '/receipts/' + encodeURIComponent(rid); }
+function cloudInviteDocUrl(hash){ return FB_FIRESTORE + '/club_invites/' + hash; }
+function fsDocId(docName){ return String(docName || '').split('/').pop(); }
+function cloudPatchDoc(url, a, fields, keys){
+  var mask = (keys || Object.keys(fields)).map(function(k){ return 'updateMask.fieldPaths=' + k; }).join('&');
+  return cloudFetchJson(url + '?key=' + FB.apiKey + '&' + mask, { method: 'PATCH', headers: cloudAuthHeaders(a), body: { fields: fields } }, 15000);
+}
+function cloudCreateDoc(url, docId, a, fields){
+  return cloudFetchJson(url + '?documentId=' + encodeURIComponent(docId) + '&key=' + FB.apiKey, { method: 'POST', headers: cloudAuthHeaders(a), body: { fields: fields } }, 15000);
+}
+/* 초대 토큰 → SHA-256 해시 → club_invites/{hash} 단건 조회. 토큰 원문은 전송 후 해시만 남는다. */
+function cloudLookupInvite(token){
+  var t = normalizeInviteToken(token);
+  if (!t) return Promise.resolve({ ok: false, notFound: true });
+  return sha256Hex(t).then(function(hash){
+    return cloudAuthEnsure().then(function(a){
+      return cloudFetchJson(cloudInviteDocUrl(hash) + '?key=' + FB.apiKey, { method: 'GET', headers: cloudAuthHeaders(a) }, 8000);
+    }).then(function(r){
+      if (r.status === 404) return { ok: false, notFound: true, hash: hash };
+      if (r.status === 403) return { ok: false, expired: true, hash: hash, status: 403 };
+      if (r.status !== 200 || !r.json || !r.json.fields) return { ok: false, status: r.status, hash: hash };
+      var f = r.json.fields;
+      var clubId = (f.clubId && f.clubId.stringValue) || '';
+      var name = (f.name && f.name.stringValue) || '모임';
+      var active = !!(f.active && f.active.booleanValue);
+      if (!active) return { ok: false, expired: true, hash: hash };
+      return { ok: true, hash: hash, clubId: clubId, name: name, active: true };
+    });
+  });
+}
+/* v2 클럽 메타 + private/data 읽기 (승인된 멤버·총무만 규칙 허용: 그 외 403) */
+function cloudGetClubV2(clubId){
+  if (!clubId) return Promise.resolve({ ok: false, notFound: true });
+  return cloudAuthEnsure().then(function(a){
+    return Promise.all([
+      cloudFetchJson(cloudClubUrl(clubId) + '?key=' + FB.apiKey, { method: 'GET', headers: cloudAuthHeaders(a) }, 8000),
+      cloudFetchJson(cloudPrivateUrl(clubId) + '?key=' + FB.apiKey, { method: 'GET', headers: cloudAuthHeaders(a) }, 8000)
+    ]).then(function(rs){
+      var m = rs[0], p = rs[1];
+      if (m.status === 403 || p.status === 403) return { ok: false, denied: true, status: 403 };
+      if (m.status === 404) return { ok: false, notFound: true };
+      if (m.status !== 200 || !m.json || !m.json.fields) return { ok: false, status: m.status };
+      if (p.status !== 200 || !p.json || !p.json.fields) return { ok: false, status: p.status };
+      var mf = m.json.fields, pf = p.json.fields;
+      var payload = null;
+      try { payload = JSON.parse((pf.payload && pf.payload.stringValue) || '{}'); } catch(e){ payload = null; }
+      if (!payload) return { ok: false, status: p.status, error: 'parse' };
+      return {
+        ok: true, v2: true, clubId: clubId,
+        ownerUid: (mf.ownerUid && mf.ownerUid.stringValue) || '',
+        updatedAt: parseInt((pf.updatedAt && pf.updatedAt.integerValue) || '0', 10) || 0,
+        metaUpdatedAt: parseInt((mf.updatedAt && mf.updatedAt.integerValue) || '0', 10) || 0,
+        name: (mf.name && mf.name.stringValue) || payload.name || '',
+        payload: payload
+      };
+    });
+  });
+}
+function cloudGetMembership(clubId, uid, a){
+  var pa = a ? Promise.resolve(a) : cloudAuthEnsure();
+  return pa.then(function(auth){
+    return cloudFetchJson(cloudMemberDocUrl(clubId, uid) + '?key=' + FB.apiKey, { method: 'GET', headers: cloudAuthHeaders(auth) }, 8000);
+  }).then(function(r){
+    if (r.status === 404) return { ok: true, exists: false, status: '', uid: uid };
+    if (r.status === 403) return { ok: false, status: 403, uid: uid };
+    if (r.status !== 200 || !r.json || !r.json.fields) return { ok: false, status: r.status, uid: uid };
+    var f = r.json.fields;
+    return { ok: true, exists: true, uid: uid,
+      role: (f.role && f.role.stringValue) || 'member',
+      status: (f.status && f.status.stringValue) || 'pending',
+      memberId: (f.memberId && f.memberId.stringValue) || '',
+      displayName: (f.displayName && f.displayName.stringValue) || '',
+      requestedAt: parseInt((f.requestedAt && f.requestedAt.integerValue) || '0', 10) || 0,
+      approvedAt: parseInt((f.approvedAt && f.approvedAt.integerValue) || '0', 10) || 0 };
+  });
+}
+/* 본인 입장 요청: members/{내 uid} 1건 create (role member · status pending · memberId 빈값) */
+function cloudRequestJoin(clubId, displayName){
+  return cloudAuthEnsure().then(function(a){
+    var now = Date.now();
+    var fields = { role: fsStr('member'), status: fsStr('pending'), memberId: fsStr(''), displayName: fsStr(String(displayName || '').slice(0, 20)), requestedAt: fsInt(now), updatedAt: fsInt(now) };
+    var url = cloudMembersColUrl(clubId) + '?documentId=' + encodeURIComponent(a.uid) + '&key=' + FB.apiKey;
+    return cloudFetchJson(url, { method: 'POST', headers: cloudAuthHeaders(a), body: { fields: fields } }, 10000).then(function(r){
+      if (r.status === 200) return { ok: true, uid: a.uid, status: 'pending' };
+      if (r.status === 409){
+        return cloudGetMembership(clubId, a.uid, a).then(function(g){
+          if (g.ok && g.exists) return { ok: true, uid: a.uid, status: g.status, already: true, membership: g };
+          return { ok: false, status: r.status };
+        });
+      }
+      if (r.status === 403) return { ok: false, status: 403, denied: true };
+      return { ok: false, status: r.status };
+    });
+  });
+}
+/* 총무 전용: 멤버 목록(list) */
+function cloudListMembers(clubId){
+  return cloudAuthEnsure().then(function(a){
+    return cloudFetchJson(cloudMembersColUrl(clubId) + '?key=' + FB.apiKey + '&pageSize=100', { method: 'GET', headers: cloudAuthHeaders(a) }, 8000);
+  }).then(function(r){
+    if (r.status !== 200) return { ok: false, status: r.status, members: [] };
+    var docs = (r.json && r.json.documents) || [];
+    var out = docs.map(function(d){
+      var f = d.fields || {};
+      return { uid: fsDocId(d.name),
+        role: (f.role && f.role.stringValue) || 'member',
+        status: (f.status && f.status.stringValue) || 'pending',
+        memberId: (f.memberId && f.memberId.stringValue) || '',
+        displayName: (f.displayName && f.displayName.stringValue) || '',
+        requestedAt: parseInt((f.requestedAt && f.requestedAt.integerValue) || '0', 10) || 0,
+        approvedAt: parseInt((f.approvedAt && f.approvedAt.integerValue) || '0', 10) || 0 };
+    });
+    return { ok: true, members: out };
+  });
+}
+function maybeLoadMembers(){
+  if (!CLOUD.enabled || inMemberMode() || !S.club) return;
+  if (!isV2Token(S.club.inviteCode) || !S.club.clubId) return;
+  if (Date.now() - (CLOUD.membersAt || 0) < 1500) return;
+  CLOUD.membersAt = Date.now();
+  cloudRefreshMembers(true);
+}
+function cloudRefreshMembers(force){
+  if (!S.club || !S.club.clubId || !isV2Token(S.club.inviteCode) || !CLOUD.enabled || inMemberMode()) return Promise.resolve(null);
+  if (!force && Date.now() - (CLOUD.membersAt || 0) < 1500) return Promise.resolve(CLOUD.members);
+  var clubId = S.club.clubId, lcid = S.club.id;
+  CLOUD.membersAt = Date.now();
+  return cloudListMembers(clubId).then(function(res){
+    if (!res.ok) return null;
+    if (!S.club || S.club.id !== lcid) return null;
+    CLOUD.members = res.members; CLOUD.membersClubId = clubId;
+    if (openSheetId === 'sheet-invite') renderInviteSheet();
+    else if (openSheetId === 'sheet-settings') renderSettingsInviteBox();
+    return res.members;
+  }).catch(function(){ return null; });
+}
+function cloudBuildPayload(club, members, months, rids, opts){
+  opts = opts || {};
+  var isV2 = !!opts.v2 || isV2Token(club.inviteCode);
   var out = {
-    v: 1, code: cloudNormCode(club.inviteCode), name: club.name || '모임',
+    v: isV2 ? 2 : 1, name: club.name || '모임',
     defaultFee: Number(club.defaultFee) || 0, account: club.account || '', holder: club.holder || '',
     shareNames: club.shareNames !== false, dueDay: normDueDay(club.dueDay), dueAlarmEnabled: club.dueAlarmEnabled !== false,
     members: [], months: {}, receipts: (rids || []).slice(), updatedAt: Date.now()
   };
+  if (isV2){ out.clubId = opts.clubId || club.clubId || ''; }   /* v2: 토큰 원문은 payload에도 저장하지 않는다 */
+  else { out.code = cloudNormCode(club.inviteCode); }
   (members || []).forEach(function(m){
     out.members.push({ id: m.id, name: m.name, fee: (m.fee === null || m.fee === undefined || m.fee === '') ? null : Number(m.fee), joined: m.joined || '', leftMonth: m.leftMonth || '' });
   });
@@ -3444,20 +3759,150 @@ function cloudRotateCode(a, oldCode){
   if (CLOUD.syncedRids[cur]){ CLOUD.syncedRids[cloudNormCode(next)] = CLOUD.syncedRids[cur]; cloudSaveRids(); }
   return cloudNormCode(next);
 }
+/* v2 영수증 이전 — clubs/{clubId}/receipts/{rid} (dataUrl ≤480,000자) */
+function cloudUploadReceiptsV2(a, clubId){
+  var referenced = [];
+  Object.keys(S.months || {}).forEach(function(ym){
+    (S.months[ym].entries || []).forEach(function(e){ if (e.receiptId && referenced.indexOf(e.receiptId) < 0) referenced.push(e.receiptId); });
+  });
+  var synced = CLOUD.syncedRids[clubId] || {};
+  var chain = Promise.resolve();
+  referenced.forEach(function(rid){
+    chain = chain.then(function(){
+      if (synced[rid]) return null;
+      var data = getReceiptData(rid);
+      if (!data) return null;
+      var prep = Promise.resolve(data);
+      if (data.length > 220000) prep = prep.then(function(d){ return compressDataUrl(d, 760, 0.55); });
+      return prep.then(function(url){
+        if (url.length > 440000) return compressDataUrl(url, 560, 0.45);
+        return url;
+      }).then(function(url){
+        if (!url || url.length > 480000) return null;
+        var fields = { dataUrl: fsStr(url), updatedAt: fsInt(Date.now()) };
+        return cloudPatchDoc(cloudReceiptUrlV2(clubId, rid), a, fields, ['dataUrl', 'updatedAt']).then(function(r){
+          if (r.status === 200) synced[rid] = true;
+        });
+      });
+    });
+  });
+  return chain.then(function(){
+    CLOUD.syncedRids[clubId] = synced;
+    cloudSaveRids();
+    return referenced.filter(function(rid){ return !!synced[rid]; });
+  });
+}
+function cloudMetaFields(club, ownerUid, now){
+  var dd = normDueDay(club.dueDay);
+  return {
+    name: fsStr(String(club.name || '모임').slice(0, 40)),
+    defaultFee: fsInt(Number(club.defaultFee) || 0),
+    dueDay: fsStr(dd === null ? '' : String(dd)),
+    dueAlarmEnabled: fsBool(club.dueAlarmEnabled !== false),
+    shareNames: fsBool(club.shareNames !== false),
+    ownerUid: fsStr(ownerUid),
+    schema: fsInt(2),
+    updatedAt: fsInt(now)
+  };
+}
+function cloudOwnerMemberFields(createdAt, now){
+  return { role: fsStr('owner'), status: fsStr('approved'), memberId: fsStr(''), displayName: fsStr('총무'),
+    requestedAt: fsInt(createdAt || now), approvedAt: fsInt(now), updatedAt: fsInt(now) };
+}
+function cloudInviteFields(clubId, name, active, createdAt, now){
+  return { clubId: fsStr(clubId), name: fsStr(String(name || '모임').slice(0, 40)), active: fsBool(active), createdAt: fsInt(createdAt || now), updatedAt: fsInt(now) };
+}
+/* v2 발행: clubs/{clubId} 메타 + private/data + members/{ownerUid} + club_invites/{sha256(token)} */
+function cloudPublishV2(){
+  var club = S.club;
+  var now = Date.now();
+  return cloudAuthEnsure().then(function(a){
+    if (!club.clubId || !/^c_[0-9A-Za-z]{22}$/.test(club.clubId)){
+      try { club.clubId = genClubId(); } catch(e){ return { ok: false, status: 0, err: 'crypto' }; }
+    }
+    var clubId = club.clubId;
+    club.schema = 2;
+    var token = normalizeInviteToken(club.inviteCode);
+    if (!token) return { ok: false, status: 0, err: 'token' };
+    LS.set(P_CLUB + club.id, JSON.stringify(club));
+    var metaFields = cloudMetaFields(club, a.uid, now);
+    var known = !!(CLOUD.docKnown2 && CLOUD.docKnown2[clubId] === a.uid);
+    /* 1) 모임 메타 문서 먼저 확보(영수증·private 쓰기는 isClubOwner 검사를 통과해야 한다) */
+    var writeClub = known
+      ? cloudPatchDoc(cloudClubUrl(clubId), a, metaFields, Object.keys(metaFields))
+      : cloudCreateDoc(FB_FIRESTORE + '/clubs', clubId, a, metaFields).then(function(r){
+          if (r.status === 409){
+            return cloudFetchJson(cloudClubUrl(clubId) + '?key=' + FB.apiKey, { method: 'GET', headers: cloudAuthHeaders(a) }, 8000).then(function(g){
+              var owner = g.status === 200 && g.json && g.json.fields && g.json.fields.ownerUid && g.json.fields.ownerUid.stringValue;
+              if (owner === a.uid) return cloudPatchDoc(cloudClubUrl(clubId), a, metaFields, Object.keys(metaFields));
+              return { status: 403 };
+            });
+          }
+          return r;
+        });
+    return writeClub.then(function(cr){
+      if (cr.status !== 200) return { ok: false, status: cr.status, step: 'club' };
+      CLOUD.docKnown2 = CLOUD.docKnown2 || {};
+      CLOUD.docKnown2[clubId] = a.uid; cloudSaveDocs2();
+      /* 2) 영수증 → clubs/{clubId}/receipts/{rid} */
+      return cloudUploadReceiptsV2(a, clubId).then(function(rids){
+        var payload = cloudBuildPayload(club, S.members, S.months, rids, { v2: true, clubId: clubId });
+        payload.updatedAt = now;
+        var privFields = { payload: fsStr(JSON.stringify(payload)), updatedAt: fsInt(now) };
+        /* 3) PII 는 private/data 에만 */
+        return cloudPatchDoc(cloudPrivateUrl(clubId), a, privFields, ['payload', 'updatedAt']).then(function(pr){
+          if (pr.status !== 200) return { ok: false, status: pr.status, step: 'private' };
+          var ownerFields = cloudOwnerMemberFields(club.createdAt, now);
+          return cloudPatchDoc(cloudMemberDocUrl(clubId, a.uid), a, ownerFields, Object.keys(ownerFields)).then(function(mr){
+            if (mr.status !== 200) return { ok: false, status: mr.status, step: 'owner' };
+            /* 4) 초대 인덱스는 sha256(토큰) 문서 ID 로만 */
+            return sha256Hex(token).then(function(hash){
+              var invFields = cloudInviteFields(clubId, club.name, true, club.inviteCreatedAt || now, now);
+              return cloudPatchDoc(cloudInviteDocUrl(hash), a, invFields, Object.keys(invFields)).then(function(ir){
+                if (ir.status !== 200) return { ok: false, status: ir.status, step: 'invite' };
+                if (!club.inviteCreatedAt) club.inviteCreatedAt = now;
+                LS.set(P_CLUB + club.id, JSON.stringify(club));
+                if (CLOUD.syncedRids[club.id] && !CLOUD.syncedRids[clubId]){ CLOUD.syncedRids[clubId] = CLOUD.syncedRids[club.id]; cloudSaveRids(); }
+                return { ok: true, clubId: clubId, hash: hash };
+              });
+            });
+          });
+        });
+      });
+    });
+  });
+}
 function cloudPublishNow(){
   if (!CLOUD.enabled || inMemberMode() || !S.club) return Promise.resolve(false);
   if (CLOUD.busy){ CLOUD.again = true; return Promise.resolve(false); }
   CLOUD.busy = true;
-  var clubId = S.club.id;
-  var code = cloudNormCode(S.club.inviteCode);
-  var authRef = null;
-  var pendingReceipts = 0;
+  var lcid = S.club.id;
   var finish = function(ok){
     CLOUD.busy = false;
     refreshCloudUi();
     if (CLOUD.again){ CLOUD.again = false; scheduleCloudSync(900); }
     return ok;
   };
+  if (isV2Token(S.club.inviteCode)){
+    return cloudPublishV2().then(function(res){
+      if (res && res.ok){
+        CLOUD.state = 'online'; CLOUD.lastError = ''; CLOUD.lastSyncAt = Date.now();
+        refreshCloudUi();
+        return finish(true);
+      }
+      CLOUD.state = 'error';
+      CLOUD.lastError = (res && res.status === 401) ? '인증 오류' : (res && res.status === 403 ? '권한 오류 · 총무 기기인지 확인해 주세요' : '다시 시도해 주세요');
+      return finish(false);
+    }).catch(function(err){
+      CLOUD.state = (err && err.code === 'auth') ? 'error' : 'offline';
+      CLOUD.lastError = (err && err.code === 'auth') ? '인증 오류' : '연결되면 자동 동기화';
+      return finish(false);
+    });
+  }
+  /* ── 구버전(CL-XXXX) 경로 — 업그레이드 전 모임용 호환 유지 ── */
+  var code = cloudNormCode(S.club.inviteCode);
+  var authRef = null;
+  var pendingReceipts = 0;
   return cloudAuthEnsure().then(function(a){
     authRef = a;
     return cloudUploadReceipts(a, code);
@@ -3471,7 +3916,7 @@ function cloudPublishNow(){
     refRids.forEach(function(rid){ if (rids.indexOf(rid) < 0 && getReceiptData(rid)) pendingReceipts++; });
     var now = Date.now();
     var fields = { code: fsStr(code), ownerUid: fsStr(authRef.uid), name: fsStr(S.club.name || '모임'), updatedAt: fsInt(now), payload: fsStr(JSON.stringify(payload)) };
-    var known = !!CLOUD.docKnown[clubId] && CLOUD.docKnown[clubId] === code;
+    var known = !!CLOUD.docKnown[lcid] && CLOUD.docKnown[lcid] === code;
     var tryWrite = function(f, c){
       if (known) return cloudPatchClub(authRef, c, f).then(function(r){ return { status: r.status, json: r.json, created: false }; });
       return cloudCreateClub(authRef, c, f).then(function(r){ return { status: r.status, json: r.json, created: r.status === 200 }; });
@@ -3484,7 +3929,7 @@ function cloudPublishNow(){
       var f2 = { code: fsStr(next), ownerUid: f.ownerUid, name: f.name, updatedAt: fsInt(Date.now()), payload: fsStr(JSON.stringify(p2)) };
       return cloudCreateClub(authRef, next, f2).then(function(r2){
         if (r2.status === 200){
-          CLOUD.docKnown[clubId] = next; cloudSaveDocs();
+          CLOUD.docKnown[lcid] = next; cloudSaveDocs();
           showToast('초대 코드가 이미 사용 중이어서 새 코드를 발급했어요 · ' + next);
           return { ok: true, code: next, created: true };
         }
@@ -3493,14 +3938,14 @@ function cloudPublishNow(){
     };
     return tryWrite(fields, code).then(function(res){
       if (res.status === 200){
-        CLOUD.docKnown[clubId] = code; cloudSaveDocs();
+        CLOUD.docKnown[lcid] = code; cloudSaveDocs();
         return { ok: true, code: code, created: !!res.created };
       }
       if (res.status === 409){
         /* 이 코드로 이미 문서가 있음: 내 문서면 덮어쓰기, 남의 문서면 새 코드 발급 */
         return cloudGetClub(code).then(function(g){
           if (g.ok && g.ownerUid === authRef.uid){
-            CLOUD.docKnown[clubId] = code; cloudSaveDocs();
+            CLOUD.docKnown[lcid] = code; cloudSaveDocs();
             return cloudPatchClub(authRef, code, fields).then(function(r2){ return { ok: r2.status === 200, status: r2.status, created: false }; });
           }
           return rotateAndCreate(fields);
@@ -3533,6 +3978,33 @@ function scheduleCloudSync(delay){
   clearTimeout(CLOUD.timer);
   CLOUD.timer = setTimeout(function(){ CLOUD.timer = null; cloudPublishNow(); }, typeof delay === 'number' ? delay : 1200);
 }
+/* v2 모임 삭제 — 새 경로(영수증·private·멤버·초대 인덱스·모임)만 삭제한다. 구버전 문서는 건드리지 않는다 */
+function cloudDeleteClubV2(club, cb){
+  if (!club || !club.clubId) { if (cb) cb(); return; }
+  var clubId = club.clubId;
+  cloudAuthEnsure().then(function(a){
+    var rids = Object.keys((CLOUD.syncedRids || {})[clubId] || {});
+    var chain = Promise.resolve();
+    rids.forEach(function(rid){
+      chain = chain.then(function(){
+        return cloudFetchJson(cloudReceiptUrlV2(clubId, rid) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000).catch(function(){});
+      });
+    });
+    return chain.then(function(){
+      return cloudFetchJson(cloudPrivateUrl(clubId) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000).catch(function(){});
+    }).then(function(){
+      return cloudFetchJson(cloudMemberDocUrl(clubId, a.uid) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000).catch(function(){});
+    }).then(function(){
+      var tok = normalizeInviteToken(club.inviteCode);
+      if (!tok) return null;
+      return sha256Hex(tok).then(function(hash){
+        return cloudFetchJson(cloudInviteDocUrl(hash) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000).catch(function(){});
+      });
+    }).then(function(){
+      return cloudFetchJson(cloudClubUrl(clubId) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000).catch(function(){});
+    });
+  }).then(function(){ if (cb) cb(); }).catch(function(){ if (cb) cb(); });
+}
 function cloudDeleteClubDoc(code, cb){
   var nc = cloudNormCode(code);
   cloudAuthEnsure().then(function(a){
@@ -3547,6 +4019,209 @@ function cloudDeleteClubDoc(code, cb){
       return cloudFetchJson(cloudDocUrl(nc) + '?key=' + FB.apiKey, { method: 'DELETE', headers: { Authorization: 'Bearer ' + a.idToken } }, 8000).catch(function(){});
     });
   }).then(function(){ if (cb) cb(); }).catch(function(){ if (cb) cb(); });
+}
+
+/* ============================================================
+   v2 보안 업그레이드 (CL-0144 무중단 마이그레이션)
+   · 기존 legacy 문서(clubs/CL-####)는 읽기(GET)만 하고 절대 수정·삭제하지 않는다
+   · 새 clubs/{clubId} + private/data + members/{ownerUid} + club_invites/{hash} 로 복제만 한다
+   ============================================================ */
+function cloudUpgradeToV2(){
+  if (inMemberMode()) return;
+  if (!CLOUD.enabled){ showToast('먼저 [클라우드 동기화 켜기]를 눌러 주세요'); return; }
+  if (isV2Token(S.club.inviteCode)){ showToast('이미 v2 보안 구조로 업그레이드됐어요'); return; }
+  var legacyCode = cloudNormCode(S.club.inviteCode);
+  if (!isLegacyCode(legacyCode)){ showToast('업그레이드할 구버전 코드가 없어요'); return; }
+  if (CLOUD.upgrading) return;
+  CLOUD.upgrading = true;
+  var clubRef = S.club;
+  var lcid = clubRef.id;
+  var newClubId = genClubId();
+  var newToken = genInviteToken();
+  var now = Date.now();
+  showToast('🔒 보안 업그레이드 중… 기존 자료는 그대로 보존됩니다');
+  cloudAuthEnsure().then(function(a){
+    /* 1) 기존 legacy 문서 읽기(GET · 읽기 전용) — 실패해도 로컬 데이터로 복제 진행 */
+    return cloudGetClub(legacyCode).catch(function(){ return { ok: false }; }).then(function(legacy){
+      var srcPayload = (legacy && legacy.ok && legacy.payload) ? legacy.payload : cloudBuildPayload(clubRef, S.members, S.months, []);
+      var rids = [];
+      Object.keys(S.months || {}).forEach(function(ym){ (S.months[ym].entries || []).forEach(function(e){ if (e.receiptId && rids.indexOf(e.receiptId) < 0) rids.push(e.receiptId); }); });
+      (srcPayload.receipts || []).forEach(function(rid){ if (rid && rids.indexOf(rid) < 0) rids.push(rid); });
+      var copiedRids = [];
+      var metaFields = cloudMetaFields(clubRef, a.uid, now);
+      /* 2) 새 clubs/{clubId} 메타 생성(복제 전용 · legacy 문서는 건드리지 않는다) */
+      return cloudCreateDoc(FB_FIRESTORE + '/clubs', newClubId, a, metaFields).then(function(cr){
+        if (cr.status !== 200) return { ok: false, status: cr.status, step: 'club' };
+        /* 3) 영수증 복제(legacy GET → 새 경로 PATCH) — 모임 문서 생성 후에 해야 isClubOwner 통과 */
+        var chain = Promise.resolve();
+        rids.forEach(function(rid){
+          chain = chain.then(function(){
+            var localData = getReceiptData(rid);
+            var getData = localData ? Promise.resolve(localData) : cloudFetchJson(FB_FIRESTORE + '/clubs/' + encodeURIComponent(legacyCode) + '/receipts/' + encodeURIComponent(rid) + '?key=' + FB.apiKey, { method: 'GET', headers: cloudAuthHeaders(a) }, 10000).then(function(r){
+              return (r.status === 200 && r.json && r.json.fields && r.json.fields.dataUrl) ? r.json.fields.dataUrl.stringValue : '';
+            }).catch(function(){ return ''; });
+            return getData.then(function(dataUrl){
+              if (!dataUrl || dataUrl.length > 480000) return null;
+              return cloudPatchDoc(cloudReceiptUrlV2(newClubId, rid), a, { dataUrl: fsStr(dataUrl), updatedAt: fsInt(now) }, ['dataUrl', 'updatedAt']).then(function(r){
+                if (r.status === 200) copiedRids.push(rid);
+              });
+            });
+          });
+        });
+        return chain.then(function(){
+          /* 4) legacy payload 복제 — v2·clubId만 씌우고 legacy code/토큰 원문은 저장하지 않는다 */
+          var p2 = {};
+          Object.keys(srcPayload || {}).forEach(function(k){ p2[k] = srcPayload[k]; });
+          p2.v = 2; p2.clubId = newClubId; delete p2.code; p2.receipts = copiedRids.slice(); p2.updatedAt = now;
+          var privFields = { payload: fsStr(JSON.stringify(p2)), updatedAt: fsInt(now) };
+          return cloudPatchDoc(cloudPrivateUrl(newClubId), a, privFields, ['payload', 'updatedAt']).then(function(pr){
+            if (pr.status !== 200) return { ok: false, status: pr.status, step: 'private' };
+            var ownerFields = cloudOwnerMemberFields(clubRef.createdAt, now);
+            return cloudPatchDoc(cloudMemberDocUrl(newClubId, a.uid), a, ownerFields, Object.keys(ownerFields)).then(function(mr){
+              if (mr.status !== 200) return { ok: false, status: mr.status, step: 'owner' };
+              return sha256Hex(newToken).then(function(hash){
+                var invFields = cloudInviteFields(newClubId, clubRef.name, true, now, now);
+                return cloudPatchDoc(cloudInviteDocUrl(hash), a, invFields, Object.keys(invFields)).then(function(ir){
+                  if (ir.status !== 200) return { ok: false, status: ir.status, step: 'invite' };
+                  return { ok: true, clubId: newClubId, token: newToken, hash: hash, copiedRids: copiedRids };
+                });
+              });
+            });
+          });
+        });
+      });
+    });
+  }).then(function(res){
+    CLOUD.upgrading = false;
+    if (!res || !res.ok){
+      showToast('보안 업그레이드를 완료하지 못했어요 (' + (res && res.step ? res.step : 'network') + ') · 기존 자료는 그대로예요');
+      return;
+    }
+    /* 5) 로컬 모임만 v2로 전환한다. legacy 문서·기존 코드는 삭제·수정하지 않는다 */
+    var c = readClub(lcid) || S.club;
+    c.clubId = res.clubId; c.schema = 2; c.inviteCode = res.token; c.inviteCreatedAt = now;
+    LS.set(P_CLUB + lcid, JSON.stringify(c));
+    CLOUD.docKnown2 = CLOUD.docKnown2 || {};
+    CLOUD.docKnown2[res.clubId] = (cloudLoadAuth() || {}).uid || ''; cloudSaveDocs2();
+    CLOUD.syncedRids[res.clubId] = {};
+    (res.copiedRids || []).forEach(function(rid){ CLOUD.syncedRids[res.clubId][rid] = true; });
+    cloudSaveRids();
+    if (S.club && S.club.id === lcid){ loadActive(); }
+    CLOUD.members = null; CLOUD.membersClubId = ''; CLOUD.membersAt = 0;
+    refreshInviteUi();
+    cloudRefreshMembers(true);
+    showToast('🔒 보안 업그레이드 완료 · 새 초대 토큰을 팀원에게 다시 보내 주세요');
+  }).catch(function(){
+    CLOUD.upgrading = false;
+    showToast('보안 업그레이드를 완료하지 못했어요 · 연결을 확인해 주세요');
+  });
+}
+/* v2 초대 토큰 재발급(회전) — 새 해시 문서 active:true, 옛 해시 문서 active:false → 옛 링크 즉시 무효 */
+function rotateInviteTokenV2(){
+  if (inMemberMode()) return Promise.resolve(false);
+  if (CLOUD.rotating) return Promise.resolve(false);
+  var club = S.club;
+  var oldToken = normalizeInviteToken(club.inviteCode);
+  var newToken = genInviteToken();
+  if (!CLOUD.enabled || !club.clubId){
+    club.inviteCode = newToken; club.inviteCreatedAt = Date.now(); saveClub(); refreshInviteUi();
+    showToast('새 초대 토큰을 발급했어요 · ' + newToken);
+    return Promise.resolve(true);
+  }
+  CLOUD.rotating = true;
+  var lcid = club.id;
+  var now = Date.now();
+  return cloudAuthEnsure().then(function(a){
+    var clubId = club.clubId;
+    return sha256Hex(oldToken).then(function(oldHash){
+      return sha256Hex(newToken).then(function(newHash){
+        var nf = cloudInviteFields(clubId, club.name, true, now, now);
+        return cloudPatchDoc(cloudInviteDocUrl(newHash), a, nf, Object.keys(nf)).then(function(nr){
+          if (nr.status !== 200) return { ok: false, step: 'new', status: nr.status };
+          var of = cloudInviteFields(clubId, club.name, false, club.inviteCreatedAt || now, now);
+          return cloudPatchDoc(cloudInviteDocUrl(oldHash), a, of, Object.keys(of)).then(function(or){
+            if (or.status !== 200 && or.status !== 404) return { ok: false, step: 'old', status: or.status };
+            return { ok: true, oldHash: oldHash, newHash: newHash };
+          });
+        });
+      });
+    });
+  }).then(function(res){
+    CLOUD.rotating = false;
+    if (!res || !res.ok){ showToast('토큰 재발급에 실패했어요 · 잠시 후 다시 시도해 주세요'); return false; }
+    var c = readClub(lcid) || S.club;
+    c.inviteCode = newToken; c.inviteCreatedAt = now;
+    LS.set(P_CLUB + lcid, JSON.stringify(c));
+    if (S.club && S.club.id === lcid){ S.club.inviteCode = newToken; S.club.inviteCreatedAt = now; }
+    refreshInviteUi();
+    showToast('새 초대 토큰을 발급했어요 · 이전 초대 링크는 이제 무효예요');
+    return true;
+  }).catch(function(){
+    CLOUD.rotating = false;
+    showToast('토큰 재발급에 실패했어요 · 연결을 확인해 주세요');
+    return false;
+  });
+}
+/* 총무: 가입 대기 승인 — 장부 회원 매칭(memberId) 후 members/{uid} status:approved */
+function v2ApproveMember(uid){
+  if (inMemberMode() || !S.club || !S.club.clubId) return;
+  var list = CLOUD.members || [];
+  var m = list.filter(function(x){ return x.uid === uid; })[0];
+  if (!m){ showToast('가입 요청을 찾을 수 없어요'); return; }
+  var clubId = S.club.clubId;
+  var nm = String(m.displayName || '').trim();
+  /* 기존 장부 회원 중 같은 이름 → 매칭, 없으면 새 회원 등록 */
+  var matched = S.members.filter(function(x){ return nm && x.name === nm; })[0];
+  var mid = matched ? matched.id : '';
+  if (!mid){
+    var newMem = { id: uid('m'), name: nm || '팀원', phone: '', fee: null, joined: S.ym, leftMonth: null, createdAt: Date.now() };
+    S.members.push(newMem);
+    saveMembers();
+    mid = newMem.id;
+  }
+  cloudAuthEnsure().then(function(a){
+    var now = Date.now();
+    var fields = { role: fsStr(m.role || 'member'), status: fsStr('approved'), memberId: fsStr(mid), displayName: fsStr(String(m.displayName || '').slice(0, 20)), requestedAt: fsInt(m.requestedAt || now), approvedAt: fsInt(now), updatedAt: fsInt(now) };
+    return cloudPatchDoc(cloudMemberDocUrl(clubId, uid), a, fields, Object.keys(fields)).then(function(r){
+      if (r.status !== 200){ showToast('승인하지 못했어요 · 잠시 후 다시 시도해 주세요'); return; }
+      showToast('‘' + (m.displayName || '팀원') + '’ 님의 입장을 승인했어요');
+      CLOUD.membersAt = 0;
+      cloudRefreshMembers(true);
+      scheduleCloudSync(150);
+      renderAll();
+    });
+  }).catch(function(){ showToast('승인하지 못했어요 · 연결을 확인해 주세요'); });
+}
+/* 총무: 가입 대기 거절 — members/{uid} 삭제 */
+function v2RejectMember(uid){
+  if (inMemberMode() || !S.club || !S.club.clubId) return;
+  var m = (CLOUD.members || []).filter(function(x){ return x.uid === uid; })[0];
+  var clubId = S.club.clubId;
+  cloudAuthEnsure().then(function(a){
+    return cloudFetchJson(cloudMemberDocUrl(clubId, uid) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000);
+  }).then(function(r){
+    if (r.status !== 200 && r.status !== 404){ showToast('거절하지 못했어요 · 잠시 후 다시 시도해 주세요'); return; }
+    showToast('‘' + ((m && m.displayName) || '요청') + '’ 님의 입장 요청을 거절했어요');
+    CLOUD.membersAt = 0;
+    cloudRefreshMembers(true);
+  }).catch(function(){ showToast('거절하지 못했어요 · 연결을 확인해 주세요'); });
+}
+/* 총무: 승인된 멤버 회수 — members/{uid} status:revoked → 즉시 읽기 차단 */
+function v2RevokeMember(uid){
+  if (inMemberMode() || !S.club || !S.club.clubId) return;
+  var m = (CLOUD.members || []).filter(function(x){ return x.uid === uid; })[0];
+  if (!m) return;
+  var clubId = S.club.clubId;
+  cloudAuthEnsure().then(function(a){
+    var now = Date.now();
+    var fields = { role: fsStr(m.role || 'member'), status: fsStr('revoked'), memberId: fsStr(m.memberId || ''), displayName: fsStr(String(m.displayName || '').slice(0, 20)), requestedAt: fsInt(m.requestedAt || now), approvedAt: fsInt(m.approvedAt || now), updatedAt: fsInt(now) };
+    return cloudPatchDoc(cloudMemberDocUrl(clubId, uid), a, fields, Object.keys(fields)).then(function(r){
+      if (r.status !== 200){ showToast('회수하지 못했어요 · 잠시 후 다시 시도해 주세요'); return; }
+      showToast('‘' + (m.displayName || '팀원') + '’ 님의 접근 권한을 회수했어요');
+      CLOUD.membersAt = 0;
+      cloudRefreshMembers(true);
+    });
+  }).catch(function(){ showToast('회수하지 못했어요 · 연결을 확인해 주세요'); });
 }
 
 /* ---------- 클라우드 동기화 상태 UI ---------- */
@@ -3573,7 +4248,7 @@ function cloudSyncCardHtml(prefix){
     '<div class="card-h" style="margin-bottom:6px"><h2 class="card-t">클라우드 동기화</h2><span class="cloud-dot js-cloud-dot" aria-hidden="true"></span></div>' +
     '<div class="cloud-state js-cloud-state" id="' + prefix + '-cloud-state">' + esc(cloudStateLabel()) + '</div>' +
     '<div class="cloud-last js-cloud-last" id="' + prefix + '-cloud-last">' + esc(cloudLastLabel()) + '</div>' +
-    '<p class="hint">모임·회원·이달 납부 상태·장부·영수증을 초대 코드 문서(CL-####)로 동기화해요. 팀원은 초대 코드를 넣고 본인 이름을 고르면, 총무가 납부 완료를 누르는 즉시 팀원 화면에도 반영돼요.</p>' +
+    '<p class="hint">v2 보안 구조로 동기화해요 — 초대 토큰은 SHA-256 해시로만 저장하고, 계좌·예금주·회원 실명·납부·장부·영수증은 승인된 멤버만 읽을 수 있는 별도 공간(private/data)에 두어요. 팀원은 초대 링크를 열어 이름을 입력하고 총무 승인을 받으면 볼 수 있어요.</p>' +
     (CLOUD.enabled
       ? '<button type="button" class="btn secondary small block" data-act="cloud-sync-now" id="' + prefix + '-cloud-sync" style="margin-top:8px">' + GLY('upload') + '지금 동기화</button>'
       : '<button type="button" class="btn primary small block" data-act="cloud-enable" id="' + prefix + '-cloud-enable" style="margin-top:8px">' + GLY('cloud') + '클라우드 동기화 켜기</button>') +
@@ -3598,7 +4273,7 @@ function cloudEnableFromUi(){
     CLOUD.state = 'online'; CLOUD.lastError = '';
     refreshCloudUi();
     scheduleCloudSync(200);
-    showToast('클라우드 동기화를 켰어요 · 초대 코드로 팀원이 볼 수 있어요');
+    showToast('클라우드 동기화를 켰어요 · 초대 토큰으로 팀원이 볼 수 있어요');
     renderAll();
   }).catch(function(){
     CLOUD.state = 'offline';
@@ -3666,6 +4341,60 @@ function enterCloudMember(code, payload, updatedAt, mid){
   cloudMemberPrefetchReceipts();
   showToast(m.name + '님, 팀원 화면으로 입장했어요');
 }
+/* v2: 승인된 멤버 화면 진입 — cid = clc-{clubId}, private/data 기반 */
+function applyCloudPayloadToCacheV2(clubId, token, payload, updatedAt, clubName){
+  var cid = 'clc-' + clubId;
+  var club = {
+    id: cid, name: clubName || payload.name || '모임', defaultFee: Number(payload.defaultFee) || 0,
+    account: payload.account || '', holder: payload.holder || '', memo: '',
+    inviteCode: token || '', clubId: clubId, schema: 2, shareNames: payload.shareNames !== false,
+    dueDay: normDueDay(payload.dueDay), dueAlarmEnabled: payload.dueAlarmEnabled !== false, cloud: true, createdAt: 0
+  };
+  LS.set(P_CLUB + cid, JSON.stringify(club));
+  LS.set(P_MEMBERS + cid, JSON.stringify(payload.members || []));
+  var oldM = readMonths(cid);
+  var newM = payload.months || {};
+  Object.keys(oldM).forEach(function(ym){ if (!newM[ym]) LS.del(P_MONTH + cid + '-' + ym); });
+  Object.keys(newM).forEach(function(ym){
+    if (!/^\d{4}-\d{2}$/.test(ym)) return;
+    var md = newM[ym] || {};
+    var o = { payments: md.payments || {}, entries: md.entries || [] };
+    if (md.opening !== undefined && md.opening !== null && md.opening !== '') o.opening = md.opening;
+    LS.set(P_MONTH + cid + '-' + ym, JSON.stringify(o));
+  });
+  LS.set('cl-cloud-updated-' + clubId, String(updatedAt || Date.now()));
+  if (token) LS.set('cl-cloud-updated-' + token, String(updatedAt || Date.now()));
+}
+function enterCloudMemberV2(token, clubId, clubName, mid, payload, updatedAt, membership, a){
+  var tok = normalizeInviteToken(token) || token;
+  var cid = 'clc-' + clubId;
+  var prevActive = IDX.activeId;
+  applyCloudPayloadToCacheV2(clubId, tok, payload, updatedAt, clubName);
+  IDX.activeId = cid; /* 클라우드 팀원 캐시는 IDX.clubs 에 넣지 않는다 (총무 모임 목록 보호) */
+  loadActive();
+  var m = S.members.filter(function(x){ return x.id === mid; })[0];
+  if (!m){ showToast('회원 정보를 찾을 수 없어요'); return; }
+  var uid = (membership && membership.uid) || (a && a.uid) || '';
+  MVIEW = { cid: cid, mid: mid, preview: false, cloud: true, simple: true, v2: true, clubId: clubId, clubName: clubName || S.club.name || '모임', code: tok, uid: uid, prevId: prevActive, updatedAt: updatedAt || 0 };
+  LS.set(LS_MVIEW, JSON.stringify({ cid: cid, mid: mid, simple: true, cloud: true, v2: true, clubId: clubId, clubName: clubName || '', code: tok, uid: uid, prevId: prevActive }));
+  rememberMemberForCode(tok, mid);
+  clearPendingV2();
+  JOIN = { cid: '', scope: '', mid: '' };
+  S.selMode = false; S.sel = {};
+  try { document.body.classList.remove('bulk-mode'); } catch(e){}
+  hideGate(); closeSheet();
+  S.tab = 'member';
+  CLOUD.memberStatus = 'online'; CLOUD.memberNote = ''; CLOUD.memberAt = updatedAt || Date.now();
+  renderAll();
+  cloudMemberStartPoll();
+  syncMemberWatch();
+  cloudMemberPrefetchReceipts();
+  showToast(m.name + '님, 팀원 화면으로 입장했어요');
+}
+function enterCloudMemberV2Resume(tok, clubId, clubName, mid, payload, updatedAt){
+  var mv = null; try { mv = JSON.parse(LS.get(LS_MVIEW, '') || 'null'); } catch(e){ mv = null; }
+  enterCloudMemberV2(tok, clubId, clubName, mid, payload, updatedAt, { uid: (mv && mv.uid) || '' }, null);
+}
 function enterSimpleLocalMember(cid, mid){
   var c = readClub(cid); var mem = readMembers(cid);
   var m = mem.filter(function(x){ return x.id === mid; })[0];
@@ -3710,6 +4439,7 @@ function setCloudMemberStatus(kind, note){
 }
 function cloudMemberRefresh(manual){
   if (!MVIEW || !MVIEW.cloud || !MVIEW.code) return;
+  if (MVIEW.v2){ cloudMemberRefreshV2(manual); return; }
   var code = MVIEW.code;
   var mvRef = MVIEW;
   setCloudMemberStatus('refresh', manual ? '새로고침 중…' : '');
@@ -3749,11 +4479,79 @@ function cloudMemberRefresh(manual){
     if (manual) showToast('인터넷에 연결할 수 없어요 · 저장된 내용을 보여 주고 있어요');
   });
 }
+/* v2 멤버 새로고침: private/data GET → 403(미승인·회수)이면 즉시 차단 */
+function cloudMemberRefreshV2(manual){
+  var mvRef = MVIEW;
+  var clubId = mvRef.clubId, tok = mvRef.code;
+  setCloudMemberStatus('refresh', manual ? '새로고침 중…' : '');
+  if (manual && typeof navigator !== 'undefined' && navigator.onLine === false){
+    setCloudMemberStatus('offline', '인터넷에 연결할 수 없어요');
+    showToast('인터넷에 연결할 수 없어요 · 저장된 내용을 보여 주고 있어요');
+    return;
+  }
+  cloudGetClubV2(clubId).then(function(g){
+    if (MVIEW !== mvRef) return;
+    if (!g.ok){
+      if (g.denied){
+        /* 총무가 회수(revoked)했거나 승인이 풀림 → 서버가 403 → 즉시 접근 차단 + 로컬 캐시 삭제 */
+        handleMemberAccessRevoked();
+        return;
+      }
+      setCloudMemberStatus('offline', manual ? '불러오지 못했어요 · 저장된 내용을 보여 주고 있어요' : '');
+      if (manual) showToast('지금은 새로고침하지 못했어요 · 저장된 내용을 보여 주고 있어요');
+      return;
+    }
+    var changed = (g.updatedAt || 0) > (mvRef.updatedAt || 0);
+    if (changed || manual){
+      applyCloudPayloadToCacheV2(clubId, tok, g.payload, g.updatedAt, g.name);
+      loadActive();
+      if (MVIEW !== mvRef || !MVIEW) return;
+      MVIEW.updatedAt = g.updatedAt || 0;
+      CLOUD.memberAt = g.updatedAt || Date.now();
+      setCloudMemberStatus('online', '');
+      renderAll();
+      cloudMemberPrefetchReceipts();
+      syncMemberWatch();
+      if (changed) showToast('총무가 바꾼 내용을 불러왔어요');
+      else if (manual) showToast('최신 내용이에요');
+    } else {
+      setCloudMemberStatus('online', '');
+      syncMemberWatch();
+      if (manual) showToast('최신 내용이에요');
+    }
+  }).catch(function(){
+    if (MVIEW !== mvRef) return;
+    setCloudMemberStatus('offline', manual ? '인터넷에 연결할 수 없어요' : '');
+    if (manual) showToast('인터넷에 연결할 수 없어요 · 저장된 내용을 보여 주고 있어요');
+  });
+}
+function handleMemberAccessRevoked(){
+  var mvRef = MVIEW;
+  cloudMemberStopPoll();
+  clearMemberWatch();
+  clearPendingV2();
+  if (mvRef && mvRef.cid){
+    var cid = mvRef.cid;
+    LS.keys().forEach(function(k){
+      if (k === P_CLUB + cid || k === P_MEMBERS + cid || k.indexOf(P_MONTH + cid + '-') === 0 || k.indexOf(P_RECEIPT + cid + '-') === 0 || k.indexOf(P_MEMO + cid + '-') === 0) LS.del(k);
+    });
+  }
+  MVIEW = null;
+  LS.del(LS_MVIEW);
+  showGate();
+  var g = $('#gate'); if (g) g.classList.add('gate-direct');
+  var dn = $('#gate-direct-note'); if (dn){ dn.hidden = false; dn.textContent = '접근 권한이 회수되었어요'; }
+  var nb = $('#gate-join-names'); if (nb){ nb.hidden = true; nb.innerHTML = ''; }
+  gateSetMsg('총무가 접근 권한을 회수했어요. 다시 들어가려면 총무에게 문의해 주세요.');
+  renderAll();
+  showToast('총무가 접근 권한을 회수했어요');
+}
 function cloudMemberFetchReceipt(rid, cb){
   if (!MVIEW || !MVIEW.cloud || !rid) return;
-  var code = MVIEW.code, cid = MVIEW.cid;
+  var cid = MVIEW.cid, isV2 = !!MVIEW.v2, clubId = MVIEW.clubId, code = MVIEW.code;
   cloudAuthEnsure().then(function(a){
-    return cloudFetchJson(FB_FIRESTORE + '/clubs/' + encodeURIComponent(code) + '/receipts/' + encodeURIComponent(rid) + '?key=' + FB.apiKey, { method: 'GET', headers: { Authorization: 'Bearer ' + a.idToken } }, 10000);
+    var url = isV2 ? cloudReceiptUrlV2(clubId, rid) : (FB_FIRESTORE + '/clubs/' + encodeURIComponent(code) + '/receipts/' + encodeURIComponent(rid));
+    return cloudFetchJson(url + '?key=' + FB.apiKey, { method: 'GET', headers: cloudAuthHeaders(a) }, 10000);
   }).then(function(r){
     var d = (r.status === 200 && r.json && r.json.fields && r.json.fields.dataUrl) ? r.json.fields.dataUrl.stringValue : '';
     if (d){ LS.set(P_RECEIPT + cid + '-' + rid, d); if (cb) cb(d); }
@@ -3871,6 +4669,7 @@ function showGate(){
   GATE = { cid: '', mid: '', members: [], source: '', code: '', clubName: '', payload: null, updatedAt: 0 };
   gateSetMsg('');
   var nb = $('#gate-join-names'); if (nb){ nb.hidden = true; nb.innerHTML = ''; }
+  var pb = $('#gate-pending-box'); if (pb){ pb.hidden = true; pb.innerHTML = ''; }
   var inp = $('#gate-join-code'); if (inp) inp.value = '';
 }
 function hideGate(){
@@ -3903,24 +4702,33 @@ function gateJoinPick(mid){
 function gateJoinLookup(){
   var inp = $('#gate-join-code');
   var raw = inp ? inp.value : '';
-  var nc = normalizeInviteCode(raw);
   gateSetMsg('');
   var nb = $('#gate-join-names'); if (nb){ nb.hidden = true; nb.innerHTML = ''; }
+  var pb = $('#gate-pending-box'); if (pb){ pb.hidden = true; pb.innerHTML = ''; }
+  /* 1) 이 기기에 있는 모임(총무 폰에서 자기 초대 코드/토큰으로 시험) */
+  var local = findClubByCode(raw);
+  if (local){
+    var lm = membersInMonth(readMembers(local.id), curMonth());
+    if (!lm.length) lm = readMembers(local.id);
+    GATE = { cid: local.id, mid: '', members: lm, source: 'local', code: normalizeInviteCode(raw) || local.inviteCode, clubName: local.name, payload: null, updatedAt: 0 };
+    gateRenderNames();
+    return;
+  }
+  /* v2: 128비트 초대 토큰(CL2-… → 해시로 club_invites 조회 → 이름 입력 → 총무 승인 대기) */
+  var tok = normalizeInviteToken(raw);
+  if (tok){
+    PENDING = null; stopPendingPoll();
+    lookupGateV2(tok);
+    return;
+  }
+  /* 호환 폴백: 구버전 4자리 코드(CL-####) → 기존 경로로 조회 */
+  var nc = normalizeLegacyCode(raw);
   if (!nc){
     gateSetMsg(raw.replace(/\s/g, '') ? '초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.' : '초대 코드를 입력해 주세요.');
     if (inp) try { inp.focus(); } catch(e){}
     return;
   }
-  /* 1) 이 기기에 있는 모임(총무 폰에서 자기 초대 코드로 시험) */
-  var local = findClubByCode(raw);
-  if (local){
-    var lm = membersInMonth(readMembers(local.id), curMonth());
-    if (!lm.length) lm = readMembers(local.id);
-    GATE = { cid: local.id, mid: '', members: lm, source: 'local', code: nc, clubName: local.name, payload: null, updatedAt: 0 };
-    gateRenderNames();
-    return;
-  }
-  /* 2) Firebase 클라우드에서 초대 코드 문서 조회 */
+  /* 2) Firebase 클라우드에서 구버전 초대 코드 문서 조회(호환 폴백) */
   if (typeof navigator !== 'undefined' && navigator.onLine === false){
     gateSetMsg('인터넷에 연결되어 있지 않아요. 연결한 뒤 다시 시도해 주세요.');
     return;
@@ -3952,6 +4760,134 @@ function gateJoinEnter(){
   if (GATE.source === 'cloud'){
     enterCloudMember(GATE.code, GATE.payload, GATE.updatedAt, GATE.mid);
   }
+}
+
+/* ---------- v2 팀원 입장: 초대 토큰 → 이름 입력 → 총무 승인 대기 → private/data ---------- */
+function savePendingV2(p){ PENDING = p; try { LS.set(LS_PENDING, JSON.stringify(p)); } catch(e){} }
+function clearPendingV2(){ PENDING = null; try { LS.del(LS_PENDING); } catch(e){} stopPendingPoll(); }
+function loadPendingV2(){ try { var o = JSON.parse(LS.get(LS_PENDING, '') || 'null'); return (o && o.clubId && o.token) ? o : null; } catch(e){ return null; } }
+function stopPendingPoll(){ if (CLOUD.pendingTimer){ clearInterval(CLOUD.pendingTimer); CLOUD.pendingTimer = null; } }
+function hideGatePending(){ var box = $('#gate-pending-box'); if (box){ box.hidden = true; box.innerHTML = ''; } }
+function lookupGateV2(tok){
+  if (typeof navigator !== 'undefined' && navigator.onLine === false){ gateSetMsg('인터넷에 연결되어 있지 않아요. 연결한 뒤 다시 시도해 주세요.'); return; }
+  gateSetMsg('초대 토큰을 확인하는 중…');
+  cloudLookupInvite(tok).then(function(g){
+    if (!g.ok){
+      gateSetMsg(g.expired ? '만료되었거나 재발급된 초대예요. 총무에게 새 초대 링크를 받아 주세요.' : '초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.');
+      return;
+    }
+    GATE = { token: tok, clubId: g.clubId, clubName: g.name, source: 'v2', hash: g.hash, mid: '', cid: '', members: [], code: tok };
+    return cloudAuthEnsure().then(function(a){
+      return cloudGetMembership(g.clubId, a.uid, a).then(function(m){
+        if (m.ok && m.exists){
+          if (m.status === 'approved'){ gateSetMsg(''); return resumeApprovedV2(tok, g, a, m); }
+          if (m.status === 'revoked'){ gateSetMsg('총무가 입장을 회수한 상태예요. 다시 들어가려면 총무에게 문의해 주세요.'); return; }
+          savePendingV2({ token: tok, clubId: g.clubId, clubName: g.name, uid: a.uid, displayName: m.displayName, status: 'pending' });
+          showGatePendingV2();
+          return;
+        }
+        gateSetMsg('');
+        gateRenderV2NameForm(g.name);
+      });
+    });
+  }).catch(function(){ gateSetMsg('인터넷 연결을 확인하고 다시 시도해 주세요.'); });
+}
+function gateRenderV2NameForm(clubName){
+  var box = $('#gate-join-names'); if (!box) return;
+  var pb = $('#gate-pending-box'); if (pb){ pb.hidden = true; pb.innerHTML = ''; }
+  var h = '<div class="join-name-title">‘' + esc(clubName || '모임') + '’ 초대를 받았어요</div>' +
+    '<p class="hint">총무가 알아볼 수 있도록 본인 이름을 입력해 주세요. 총무가 [승인]을 누르면 장부가 열려요.</p>' +
+    '<div class="input-row" style="margin-top:8px"><input type="text" class="input" id="gate-v2-name" maxlength="20" placeholder="예) 홍길동" autocomplete="off" enterkeyhint="done" aria-label="내 이름"></div>' +
+    '<button type="button" class="btn primary block" data-act="gate-v2-request" id="gate-v2-request-btn" style="margin-top:8px">입장 요청 보내기</button>';
+  box.innerHTML = h;
+  box.hidden = false;
+  try { box.scrollIntoView({ block: 'nearest' }); } catch(e){}
+  setTimeout(function(){ try { var i = $('#gate-v2-name'); if (i) i.focus(); } catch(e){} }, 80);
+}
+function gateV2Request(){
+  if (!GATE.clubId || GATE.source !== 'v2') return;
+  var inp = $('#gate-v2-name');
+  var name = ((inp && inp.value) || '').replace(/\s+/g, ' ').trim();
+  if (!name){ gateSetMsg('이름을 입력해 주세요'); if (inp) try { inp.focus(); } catch(e){} return; }
+  if (name.length > 20) name = name.slice(0, 20);
+  gateSetMsg('입장 요청을 보내는 중…');
+  var tok = GATE.token, clubId = GATE.clubId, clubName = GATE.clubName;
+  cloudRequestJoin(clubId, name).then(function(res){
+    if (!res.ok){
+      gateSetMsg(res.status === 403 ? '입장 요청을 보낼 수 없어요. 총무에게 새 초대 링크를 받아 주세요.' : '입장 요청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.');
+      return;
+    }
+    if (res.status === 'approved'){
+      return cloudAuthEnsure().then(function(a){ return resumeApprovedV2(tok, { clubId: clubId, name: clubName }, a, res.membership || { uid: res.uid, memberId: '' }); });
+    }
+    if (res.status === 'revoked'){ gateSetMsg('총무가 입장을 회수한 상태예요. 다시 들어가려면 총무에게 문의해 주세요.'); return; }
+    savePendingV2({ token: tok, clubId: clubId, clubName: clubName, uid: res.uid, displayName: name, status: 'pending' });
+    gateSetMsg('');
+    showGatePendingV2();
+  }).catch(function(){ gateSetMsg('인터넷 연결을 확인하고 다시 시도해 주세요.'); });
+}
+function showGatePendingV2(){
+  if (!PENDING) return;
+  showGate();
+  GATE = { token: PENDING.token, clubId: PENDING.clubId, clubName: PENDING.clubName, source: 'v2', mid: '', cid: '', members: [], code: PENDING.token };
+  var g = $('#gate'); if (g) g.classList.add('gate-direct');
+  var dn = $('#gate-direct-note'); if (dn){ dn.hidden = false; dn.textContent = '총무 승인 대기 중'; }
+  var nb = $('#gate-join-names'); if (nb){ nb.hidden = true; nb.innerHTML = ''; }
+  var box = $('#gate-pending-box'); if (!box) return;
+  box.innerHTML = '<div class="join-name-title">⏳ 총무 승인 대기 중</div>' +
+    '<p class="hint">‘' + esc(PENDING.clubName || '모임') + '’ 총무가 입장을 승인하면 자동으로 장부가 열려요. 이 화면을 닫아도 승인되면 다시 들어올 수 있어요.</p>' +
+    '<div class="pending-meta">요청 이름: <b>' + esc(PENDING.displayName || '') + '</b><br>내 기기 UID: <code>' + esc(PENDING.uid || '') + '</code></div>' +
+    '<button type="button" class="btn secondary block" data-act="gate-pending-check" id="gate-pending-check" style="margin-top:10px">승인 상태 확인</button>' +
+    '<button type="button" class="linkbtn" data-act="gate-pending-cancel" id="gate-pending-cancel" style="margin:12px auto 0;display:flex">초대 취소 (다른 초대로 들어가기)</button>';
+  box.hidden = false;
+  gateSetMsg('');
+  startPendingPoll();
+}
+function startPendingPoll(){
+  stopPendingPoll();
+  CLOUD.pendingTimer = setInterval(function(){
+    if (!PENDING){ stopPendingPoll(); return; }
+    try { if (document.hidden) return; } catch(e){}
+    pollPendingV2();
+  }, 4000);
+}
+function pollPendingV2(){
+  if (!PENDING) return Promise.resolve('none');
+  var pRef = PENDING;
+  return cloudAuthEnsure().then(function(a){
+    return cloudGetMembership(pRef.clubId, pRef.uid || a.uid, a);
+  }).then(function(m){
+    if (!PENDING || PENDING !== pRef) return 'changed';
+    if (!m.ok) return 'pending';
+    if (!m.exists){ clearPendingV2(); hideGatePending(); gateSetMsg('총무가 입장 요청을 거절했어요.'); return 'rejected'; }
+    if (m.status === 'revoked'){ clearPendingV2(); hideGatePending(); gateSetMsg('총무가 입장을 회수했어요.'); return 'revoked'; }
+    if (m.status === 'approved'){ return resumeApprovedV2(pRef.token, { clubId: pRef.clubId, name: pRef.clubName }, m.auth || null, m); }
+    return 'pending';
+  }).catch(function(){ return 'pending'; });
+}
+/* 승인 확인 → private/data 조회 → v2 멤버 화면 진입 */
+function resumeApprovedV2(token, invite, a, membership){
+  return cloudAuthEnsure().then(function(auth){
+    return cloudGetMembership(invite.clubId, (membership && membership.uid) || auth.uid, auth).then(function(full){
+      var mem = full.ok && full.exists ? full : membership;
+      return cloudGetClubV2(invite.clubId).then(function(g){
+        if (!g.ok){
+          if (g.denied) gateSetMsg('아직 승인되지 않았거나 접근이 제한된 상태예요.');
+          else gateSetMsg('모임 자료를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+          return false;
+        }
+        var mid = (mem && mem.memberId) || '';
+        if (!mid){
+          var nm = ((mem && mem.displayName) || '').trim();
+          var found = (g.payload.members || []).filter(function(x){ return nm && x.name === nm; })[0];
+          if (found) mid = found.id;
+        }
+        if (!mid){ gateSetMsg('승인됐지만 회원 매칭이 아직이에요. 총무에게 매칭을 요청해 주세요.'); return false; }
+        enterCloudMemberV2(token, invite.clubId, invite.name, mid, g.payload, g.updatedAt, mem, auth);
+        return true;
+      });
+    });
+  }).catch(function(){ gateSetMsg('인터넷 연결을 확인하고 다시 시도해 주세요.'); return false; });
 }
 function gateEnterTreasurer(cloudOn){
   clearMemberWatch();
@@ -4017,11 +4953,15 @@ var AUTO_JOIN = { code: '', from: '', busy: false };
 var WAB = { code: '', timer: null };
 
 function playStoreInviteUrl(code){
-  var nc = normalizeInviteCode(code) || '';
+  var tok = normalizeInviteToken(code);
+  if (tok) return PLAY_STORE_URL + '&referrer=' + encodeURIComponent('invite=' + tok);
+  var nc = normalizeLegacyCode(code) || '';
   return PLAY_STORE_URL + (nc ? ('&referrer=' + encodeURIComponent('code=' + nc)) : '');
 }
 function appJoinSchemeUrl(code){
-  return 'clubledger://join?code=' + encodeURIComponent(normalizeInviteCode(code) || '');
+  var tok = normalizeInviteToken(code);
+  if (tok) return 'clubledger://join?invite=' + encodeURIComponent(tok);
+  return 'clubledger://join?code=' + encodeURIComponent(normalizeLegacyCode(code) || '');
 }
 function rememberMemberForCode(code, mid){
   var nc = normalizeInviteCode(code) || '';
@@ -4030,13 +4970,21 @@ function rememberMemberForCode(code, mid){
 function savedMemberForCode(nc){
   try {
     var mv = JSON.parse(LS.get(LS_MVIEW, '') || 'null');
-    if (mv && mv.simple && mv.cloud && mv.mid && normalizeInviteCode(mv.code) === nc) return mv;
+    if (mv && mv.simple && mv.cloud && mv.mid){
+      if (mv.v2 ? (normalizeInviteToken(mv.code) === normalizeInviteToken(nc)) : (normalizeInviteCode(mv.code) === nc)) return mv;
+    }
   } catch(e){}
   var mid = LS.get('cl-join-' + nc, '');
   return mid ? { cid: 'clc-' + nc, mid: mid, simple: true, cloud: true, code: nc } : null;
 }
 function getQueryInviteCode(){
   try {
+    /* v2 초대 링크: ?invite=CL2-… (구버전 ?code=CL-#### 는 호환 폴백으로 계속 읽는다) */
+    var mi = /[?&]invite=([^&#]+)/i.exec(location.search || '');
+    if (mi){
+      var t = normalizeInviteToken(decodeURIComponent(mi[1].replace(/\+/g, ' ')));
+      if (t) return t;
+    }
     var m = /[?&]code=([^&#]+)/i.exec(location.search || '');
     if (!m) return '';
     return normalizeInviteCode(decodeURIComponent(m[1].replace(/\+/g, ' ')));
@@ -4059,12 +5007,81 @@ function cachedCloudPayload(nc){
   return { name: c.name, defaultFee: c.defaultFee, account: c.account, holder: c.holder, shareNames: c.shareNames,
            dueDay: c.dueDay, dueAlarmEnabled: c.dueAlarmEnabled, members: mems, months: readMonths(cid) };
 }
+function cachedCloudPayloadV2(tok){
+  var mv = null;
+  try { mv = JSON.parse(LS.get(LS_MVIEW, '') || 'null'); } catch(e){ mv = null; }
+  var tj = normalizeInviteToken(tok);
+  var clubId = '';
+  if (mv && mv.v2 && normalizeInviteToken(mv.code) === tj) clubId = mv.clubId || '';
+  if (!clubId){ try { var p = JSON.parse(LS.get(LS_PENDING, '') || 'null'); if (p && normalizeInviteToken(p.token) === tj) clubId = p.clubId; } catch(e){} }
+  if (!clubId) return null;
+  var cid = 'clc-' + clubId;
+  var c = readClub(cid); var mems = readMembers(cid);
+  if (!c || !mems.length) return null;
+  return { clubId: clubId, name: c.name,
+    payload: { name: c.name, defaultFee: c.defaultFee, account: c.account, holder: c.holder, shareNames: c.shareNames,
+               dueDay: c.dueDay, dueAlarmEnabled: c.dueAlarmEnabled, members: mems, months: readMonths(cid) },
+    updatedAt: parseInt(LS.get('cl-cloud-updated-' + clubId, '0'), 10) || 0 };
+}
 function gateSetDirectView(note){
   showGate();
   var g = $('#gate'); if (g) g.classList.add('gate-direct');
   var dn = $('#gate-direct-note');
   if (dn){ dn.hidden = false; dn.textContent = note || ''; }
   var nb = $('#gate-join-names'); if (nb){ nb.hidden = true; nb.innerHTML = ''; }
+}
+/* v2 토큰 초대 링크 · Android 자동 입장 훅 — 초대 조회 → 멤버십 확인 → 이름 입력/승인 대기/승인됨 */
+function joinV2ByToken(tok, opts){
+  opts = opts || {};
+  AUTO_JOIN.code = tok;
+  AUTO_JOIN.busy = true;
+  if (!AUTO_JOIN.from) AUTO_JOIN.from = opts.from || 'code';
+  function done(ok){ AUTO_JOIN.busy = false; return ok; }
+  /* 1) 이 기기에 이미 입장한 기록 + 캐시가 있으면 즉시 복원 후 최신화 */
+  var saved = savedMemberForCode(tok);
+  if (saved && saved.mid && saved.v2 && saved.clubId){
+    var cached = cachedCloudPayloadV2(tok);
+    if (cached && cached.members.some(function(m){ return m.id === saved.mid; })){
+      enterCloudMemberV2Resume(tok, saved.clubId, cached.name, saved.mid, cached.payload, cached.updatedAt);
+      cloudMemberRefresh(false);
+      return Promise.resolve(done(true));
+    }
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false){
+    gateSetDirectView('초대 토큰을 확인하지 못했어요.');
+    gateSetMsg('인터넷에 연결되어 있지 않아요. 연결한 뒤 다시 시도해 주세요.');
+    return Promise.resolve(done(false));
+  }
+  gateSetDirectView('초대 토큰을 확인하는 중…');
+  return cloudLookupInvite(tok).then(function(g){
+    if (!g.ok){
+      gateSetDirectView('초대 토큰을 확인하지 못했어요.');
+      gateSetMsg(g.expired ? '만료되었거나 재발급된 초대예요. 총무에게 새 초대 링크를 받아 주세요.' : '초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.');
+      return done(false);
+    }
+    return cloudAuthEnsure().then(function(a){
+      return cloudGetMembership(g.clubId, a.uid, a).then(function(m){
+        GATE = { token: tok, clubId: g.clubId, clubName: g.name, source: 'v2', hash: g.hash, mid: '', cid: '', members: [], code: tok };
+        if (m.ok && m.exists){
+          if (m.status === 'approved') return resumeApprovedV2(tok, g, a, m).then(function(ok){ return done(ok ? true : false); });
+          if (m.status === 'revoked'){ gateSetDirectView('초대를 사용할 수 없어요'); gateSetMsg('총무가 입장을 회수한 상태예요. 다시 들어가려면 총무에게 문의해 주세요.'); return done(false); }
+          savePendingV2({ token: tok, clubId: g.clubId, clubName: g.name, uid: a.uid, displayName: m.displayName, status: 'pending' });
+          showGatePendingV2();
+          return done('pending');
+        }
+        var note = '‘' + (g.name || '모임') + '’ 초대 링크로 들어왔어요. 본인 이름을 입력하면 총무 승인 후 장부가 열려요.';
+        gateSetDirectView(note);
+        GATE = { token: tok, clubId: g.clubId, clubName: g.name, source: 'v2', hash: g.hash, mid: '', cid: '', members: [], code: tok };
+        gateSetMsg('');
+        gateRenderV2NameForm(g.name);
+        return done('names');
+      });
+    });
+  }).catch(function(){
+    gateSetDirectView('초대 토큰을 확인하지 못했어요.');
+    gateSetMsg('인터넷 연결을 확인하고 다시 시도해 주세요.');
+    return done(false);
+  });
 }
 function joinByInviteCode(raw, opts){
   opts = opts || {};
@@ -4101,12 +5118,19 @@ function joinByInviteCode(raw, opts){
     gateRenderNames();
     return done(mems.length ? 'names' : false);
   }
-  /* 1) 이 기기에 있는 모임(총무 폰에서 자기 초대 코드로 시험) */
+  /* 1) 이 기기에 있는 모임(총무 폰에서 자기 초대 코드/토큰으로 시험) → 로컬 이름 선택 입장 */
   var local = findClubByCode(nc);
   if (local){
     return Promise.resolve(enterWithMembers('local', nc, null, 0, local.name, local.id));
   }
-  /* 2) 이미 이 코드로 입장한 기록 + 캐시가 있으면 즉시 복원 후 최신화 */
+  /* 2) v2 초대 토큰(CL2-…) → club_invites 해시 조회 → 총무 승인 흐름 */
+  var tok = normalizeInviteToken(raw);
+  if (tok) return joinV2ByToken(tok, opts);
+  var lcode = normalizeLegacyCode(raw);
+  if (!lcode) return Promise.resolve(done(false));
+  nc = lcode;
+  AUTO_JOIN.code = nc;
+  /* 3) 구버전 CL-#### 호환 폴백: 이미 이 코드로 입장한 기록 + 캐시가 있으면 즉시 복원 후 최신화 */
   var saved = savedMemberForCode(nc);
   if (saved && saved.mid){
     var cached = cachedCloudPayload(nc);
@@ -4121,7 +5145,7 @@ function joinByInviteCode(raw, opts){
     gateSetMsg('인터넷에 연결되어 있지 않아요. 연결한 뒤 다시 시도해 주세요.');
     return Promise.resolve(done(false));
   }
-  /* 3) Firebase 클라우드에서 초대 코드 문서 조회 */
+  /* 4) Firebase 클라우드에서 구버전 초대 코드 문서 조회(호환 폴백) */
   gateSetDirectView('초대 코드를 확인하는 중…');
   return cloudGetClub(nc).then(function(g){
     if (!g.ok){
@@ -4368,7 +5392,10 @@ function deleteClub(cid){
       } else if (IDX.activeId === cid){ IDX.activeId = IDX.clubs[0].id; }
       saveIndex(); loadActive(); renderAll(); closeSheet();
       if (CLOUD.enabled && !inMemberMode()){
-        try { cloudDeleteClubDoc(c.inviteCode || ''); } catch(e){}
+        try {
+          if (c.clubId) cloudDeleteClubV2(c);
+          else cloudDeleteClubDoc(c.inviteCode || '');
+        } catch(e){}
         if (CLOUD.docKnown && CLOUD.docKnown[cid]){ delete CLOUD.docKnown[cid]; cloudSaveDocs(); }
       }
       showToast('모임을 삭제했어요');
@@ -4449,6 +5476,7 @@ function openSettings(focusOpening){
     ? '이 달은 위 금액을 기초 이월금으로 직접 계산해요. 비우고 저장하면 전월 잔액 자동 이어받기로 돌아가요.'
     : '비워 두면 전월 잔액(' + won(auto) + ')을 자동으로 이어받아요. 직접 넣으면 이 달부터 이 금액을 기초 이월금으로 계산해요.';
   resetDueDraft('s', S.club);
+  CLOUD.membersAt = 0;
   initInviteSel();
   renderSettingsInviteBox();
   try { refreshDriveState(); } catch(e){}
@@ -6196,9 +7224,13 @@ function memberWatchPayload(){
   var ids = [];
   (md.entries || []).forEach(function(e){ if (e && e.id !== undefined && e.id !== null && String(e.id) !== '') ids.push(String(e.id)); });
   var r = calc(S.ym);
-  return {
+  var auth = cloudLoadAuth();
+  var out = {
     active: true,
+    v2: !!MVIEW.v2,
     inviteCode: MVIEW.code,
+    clubId: MVIEW.clubId || '',
+    uid: (auth && auth.uid) || MVIEW.uid || '',
     memberId: MVIEW.mid,
     memberName: mv.m.name || '',
     clubName: (S.club && S.club.name) || '',
@@ -6210,6 +7242,13 @@ function memberWatchPayload(){
     entryIds: ids,
     remaining: r ? r.balance : 0
   };
+  /* v2 네이티브 백그라운드 워커가 승인된 같은 uid로 private/data를 읽을 수 있도록 토큰을 전달 */
+  if (auth && auth.refreshToken){
+    out.authIdToken = auth.idToken || '';
+    out.authRefreshToken = auth.refreshToken;
+    out.authExpiresAt = auth.expiresAt || 0;
+  }
+  return out;
 }
 function syncMemberWatch(){
   var b = clubLedgerAppBridge();
@@ -6286,8 +7325,9 @@ document.addEventListener('click', function(ev){
   var act = el.getAttribute('data-act');
   var mid = el.getAttribute('data-mid');
   var cid = el.getAttribute('data-cid');
+  var uid = el.getAttribute('data-uid');
   if (inMemberMode()){
-    var locked = ['open-clubs','switch-club','delete-club','rename-club','save-club-rename','fee-filter','create-club','demo-club','open-settings','open-settings-opening','open-due-settings','due-preset','due-custom','toggle-due-alarm','open-members','open-members-from-settings','cycle','bulk-paid','bulk-unpaid','copy-dunning','save-fee-rate','quick-add-members','first-add-members','add-entry','edit-entry','save-entry','delete-entry','new-member','edit-member','member-form-back','save-member','delete-member','mf-exclude-next','mf-left-clear','bulk-add-members','save-settings','opening-reset','open-pro','pro-monthly','pro-lifetime','pro-restore','report-copy','report-csv','report-backup','report-restore','open-invite','new-invite-code','copy-invite-code','copy-invite-link','invite-sel-all','invite-sel-none','invite-sms-none','preview-member-view','join-lookup','join-pick','join-enter','open-join','e-type','e-cat','e-quick','pick-receipt','remove-receipt','view-pending-receipt','sms','sms-missing','group-sms-none','toggle-sel-mode','sel-all','sel-toggle','bulk-status','open-status','set-status','pick-contacts','pick-contacts-file','ct-all','ct-add','bulk-add-members','cloud-sync-now','cloud-enable','gate-google','gate-join-lookup','gate-join-pick','gate-join-enter','open-meeting-memo','mm-png','open-receipt-pen','recpen-apply','recpen-cancel','pen-tool','pen-width','pen-undo','pen-clear','fee-search-clear','memb-search-clear']; 
+    var locked = ['open-clubs','switch-club','delete-club','rename-club','save-club-rename','fee-filter','create-club','demo-club','open-settings','open-settings-opening','open-due-settings','due-preset','due-custom','toggle-due-alarm','open-members','open-members-from-settings','cycle','bulk-paid','bulk-unpaid','copy-dunning','save-fee-rate','quick-add-members','first-add-members','add-entry','edit-entry','save-entry','delete-entry','new-member','edit-member','member-form-back','save-member','delete-member','mf-exclude-next','mf-left-clear','bulk-add-members','save-settings','opening-reset','open-pro','pro-monthly','pro-lifetime','pro-restore','report-copy','report-csv','report-backup','report-restore','open-invite','new-invite-code','copy-invite-code','copy-invite-link','invite-sel-all','invite-sel-none','invite-sms-none','preview-member-view','join-lookup','join-pick','join-enter','open-join','e-type','e-cat','e-quick','pick-receipt','remove-receipt','view-pending-receipt','sms','sms-missing','group-sms-none','toggle-sel-mode','sel-all','sel-toggle','bulk-status','open-status','set-status','pick-contacts','pick-contacts-file','ct-all','ct-add','bulk-add-members','cloud-sync-now','cloud-enable','gate-google','gate-join-lookup','gate-join-pick','gate-join-enter','upgrade-v2','v2-refresh-members','v2-approve','v2-reject','v2-revoke','open-meeting-memo','mm-png','open-receipt-pen','recpen-apply','recpen-cancel','pen-tool','pen-width','pen-undo','pen-clear','fee-search-clear','memb-search-clear']; 
     if (locked.indexOf(act) >= 0) return;
     if (act === 'open-name-picker' && !isPreviewView() && !MVIEW) return;
   }
@@ -6536,6 +7576,19 @@ document.addEventListener('click', function(ev){
     case 'cloud-sync-now': cloudSyncNow(); break;
     case 'cloud-enable': cloudEnableFromUi(); break;
     case 'cloud-member-refresh': cloudMemberRefresh(true); break;
+    /* v2 Zero-Trust: 보안 업그레이드 · 멤버 승인/거절/회수 · 토큰 재발급 */
+    case 'upgrade-v2': cloudUpgradeToV2(); break;
+    case 'v2-refresh-members': CLOUD.membersAt = 0; cloudRefreshMembers(true); break;
+    case 'v2-approve': v2ApproveMember(uid); break;
+    case 'v2-reject': v2RejectMember(uid); break;
+    case 'v2-revoke': v2RevokeMember(uid); break;
+    case 'gate-v2-request': gateV2Request(); break;
+    case 'gate-pending-check':
+      pollPendingV2().then(function(st){ if (st === 'pending') showToast('아직 총무 승인 대기 중이에요'); });
+      break;
+    case 'gate-pending-cancel':
+      clearPendingV2(); hideGatePending(); showGate();
+      break;
   }
 });
 
@@ -6628,6 +7681,7 @@ document.addEventListener('keydown', function(ev){
   }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'rn-name'){ ev.preventDefault(); saveClubRename(); return; }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'fee-rate-input'){ ev.preventDefault(); saveFeeRate(); }
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'gate-v2-name'){ ev.preventDefault(); gateV2Request(); return; }
   if (ev.key === 'Enter' && ev.target && ev.target.classList && ev.target.classList.contains('join-code')){
     ev.preventDefault();
     if (ev.target.id === 'gate-join-code') gateJoinLookup();
@@ -6642,6 +7696,7 @@ function init(){
   loadIndex();
   CLOUD.syncedRids = cloudLoadRids();
   CLOUD.docKnown = cloudLoadDocs();
+  CLOUD.docKnown2 = cloudLoadDocs2();
   CLOUD.enabled = (onboardState() === 'google') || (LS.get(LS_CLOUD_ON, '') === '1');
   if (CLOUD.enabled) CLOUD.state = 'online';
   var savedMv = null;
@@ -6653,7 +7708,8 @@ function init(){
     loadActive();
     if (savedMv.mid && S.members.some(function(x){ return x.id === savedMv.mid; })){
       if (savedMv.cloud){
-        MVIEW = { cid: savedMv.cid, mid: savedMv.mid, preview: false, cloud: true, simple: true, code: savedMv.code || '', prevId: savedMv.prevId || '', updatedAt: parseInt(LS.get('cl-cloud-updated-' + (savedMv.code || ''), '0'), 10) || 0 };
+        var savedUpd = savedMv.v2 ? (savedMv.clubId || '') : (savedMv.code || '');
+        MVIEW = { cid: savedMv.cid, mid: savedMv.mid, preview: false, cloud: true, simple: true, v2: !!savedMv.v2, clubId: savedMv.clubId || '', clubName: savedMv.clubName || '', code: savedMv.code || '', uid: savedMv.uid || '', prevId: savedMv.prevId || '', updatedAt: parseInt(LS.get('cl-cloud-updated-' + savedUpd, '0'), 10) || 0 };
       } else {
         MVIEW = { cid: savedMv.cid, mid: savedMv.mid, preview: false, cloud: false, simple: true, prevId: savedMv.prevId || '' };
       }
@@ -6723,6 +7779,13 @@ function init(){
       joinByInviteCode(autoCode, { from: AUTO_JOIN.from });
     }
     maybeShowWebAppBanner(autoCode);
+  } else if (MVIEW && MVIEW.simple && MVIEW.preview === false && MVIEW.cloud && MVIEW.v2){
+    /* v2 멤버가 앱을 다시 열었을 때 승인/회수 상태를 서버에서 확인 */
+    cloudMemberRefresh(false);
+  } else if (!MVIEW && !onboardState() && isGateVisible()){
+    /* 승인 대기 중이던 초대가 있으면 대기 화면 복원 */
+    var pendSaved = loadPendingV2();
+    if (pendSaved){ PENDING = pendSaved; showGatePendingV2(); }
   }
   /* v1.9: GitHub Pages 웹(PWA)에서만 서비스 워커 등록 — 피클 미니앱·안드로이드 앱 WebView 에서는 등록하지 않음 */
   try {
@@ -6735,7 +7798,8 @@ init();
 
 /* 테스트·디버그용 노출 (앱 UI에는 쓰이지 않음) */
 window.__clubLedger = { calc: function(ym){ return calc(ym || S.ym); }, state: function(){ return S; }, memberView: function(){ return MVIEW; }, maskOn: function(){ return MASK.on; }, toggleMask: toggleMask, buildKakaoText: buildKakaoText, buildDunningText: buildDunningText, buildCsv: buildCsv, buildReportCanvas: buildReportCanvas, cleanContactName: cleanContactName, parseVcfContacts: parseVcfContacts, dueInfo: dueInfo, resolveDueDay: resolveDueDay, duePhrase: duePhrase, collectDueAlarms: collectDueAlarms, syncDueAlarms: syncDueAlarms,
-  cloud: { state: function(){ return { enabled: CLOUD.enabled, state: CLOUD.state, lastSyncAt: CLOUD.lastSyncAt, lastError: CLOUD.lastError, busy: CLOUD.busy, memberStatus: CLOUD.memberStatus }; }, publishNow: cloudPublishNow, syncNow: cloudSyncNow, getClub: cloudGetClub, authEnsure: cloudAuthEnsure, remove: cloudDeleteClubDoc, refreshMember: function(){ cloudMemberRefresh(true); }, pollInterval: 8000, config: FB, buildPayload: cloudBuildPayload },
+  security: { genInviteToken: genInviteToken, genClubId: genClubId, normalizeToken: normalizeInviteToken, normalizeCode: normalizeInviteCode, normalizeLegacy: normalizeLegacyCode, isV2Token: isV2Token, isLegacyCode: isLegacyCode, sha256Hex: sha256Hex, pending: function(){ return PENDING; }, upgradeV2: cloudUpgradeToV2, rotateToken: rotateInviteTokenV2, approveMember: v2ApproveMember, rejectMember: v2RejectMember, revokeMember: v2RevokeMember },
+  cloud: { state: function(){ return { enabled: CLOUD.enabled, state: CLOUD.state, lastSyncAt: CLOUD.lastSyncAt, lastError: CLOUD.lastError, busy: CLOUD.busy, memberStatus: CLOUD.memberStatus, members: CLOUD.members }; }, publishNow: cloudPublishNow, syncNow: cloudSyncNow, getClub: cloudGetClub, authEnsure: cloudAuthEnsure, remove: cloudDeleteClubDoc, refreshMember: function(){ cloudMemberRefresh(true); }, pollInterval: 8000, config: FB, buildPayload: cloudBuildPayload, lookupInvite: cloudLookupInvite, getClubV2: cloudGetClubV2, getMembership: cloudGetMembership, requestJoin: cloudRequestJoin, listMembers: cloudListMembers, refreshMembers: cloudRefreshMembers, deleteV2: cloudDeleteClubV2 },
   gate: { visible: function(){ return isGateVisible(); }, show: showGate, hide: hideGate, joinLookup: gateJoinLookup, joinPick: gateJoinPick, joinEnter: gateJoinEnter, google: gateGoogleLogin, skip: gateSkip, state: function(){ return GATE; } },
   join: { byCode: joinByInviteCode, webUrl: inviteWebUrl, smsBody: inviteSmsBody, playStoreUrl: playStoreInviteUrl, schemeUrl: appJoinSchemeUrl, queryCode: getQueryInviteCode, auto: window.__clubLedgerAutoJoin, state: function(){ return { code: AUTO_JOIN.code, from: AUTO_JOIN.from, busy: AUTO_JOIN.busy }; }, bannerShown: function(){ var b = document.getElementById('web-app-banner'); return !!(b && !b.hidden); }, isAndroidWebBrowser: isAndroidWebBrowser },
   memberWatch: { payload: memberWatchPayload, sync: syncMemberWatch, clear: clearMemberWatch, state: function(){ return MEMBER_WATCH; }, text: memberWatchNoticeText },
