@@ -4163,10 +4163,10 @@ function rotateInviteTokenV2(){
   });
 }
 /* 총무: 가입 대기 승인 — 장부 회원 매칭(memberId) 후 members/{uid} status:approved */
-function v2ApproveMember(uid){
+function v2ApproveMember(targetUid){
   if (inMemberMode() || !S.club || !S.club.clubId) return;
   var list = CLOUD.members || [];
-  var m = list.filter(function(x){ return x.uid === uid; })[0];
+  var m = list.filter(function(x){ return x.uid === targetUid; })[0];
   if (!m){ showToast('가입 요청을 찾을 수 없어요'); return; }
   var clubId = S.club.clubId;
   var nm = String(m.displayName || '').trim();
@@ -4182,7 +4182,7 @@ function v2ApproveMember(uid){
   cloudAuthEnsure().then(function(a){
     var now = Date.now();
     var fields = { role: fsStr(m.role || 'member'), status: fsStr('approved'), memberId: fsStr(mid), displayName: fsStr(String(m.displayName || '').slice(0, 20)), requestedAt: fsInt(m.requestedAt || now), approvedAt: fsInt(now), updatedAt: fsInt(now) };
-    return cloudPatchDoc(cloudMemberDocUrl(clubId, uid), a, fields, Object.keys(fields)).then(function(r){
+    return cloudPatchDoc(cloudMemberDocUrl(clubId, targetUid), a, fields, Object.keys(fields)).then(function(r){
       if (r.status !== 200){ showToast('승인하지 못했어요 · 잠시 후 다시 시도해 주세요'); return; }
       showToast('‘' + (m.displayName || '팀원') + '’ 님의 입장을 승인했어요');
       CLOUD.membersAt = 0;
@@ -4193,12 +4193,12 @@ function v2ApproveMember(uid){
   }).catch(function(){ showToast('승인하지 못했어요 · 연결을 확인해 주세요'); });
 }
 /* 총무: 가입 대기 거절 — members/{uid} 삭제 */
-function v2RejectMember(uid){
+function v2RejectMember(targetUid){
   if (inMemberMode() || !S.club || !S.club.clubId) return;
-  var m = (CLOUD.members || []).filter(function(x){ return x.uid === uid; })[0];
+  var m = (CLOUD.members || []).filter(function(x){ return x.uid === targetUid; })[0];
   var clubId = S.club.clubId;
   cloudAuthEnsure().then(function(a){
-    return cloudFetchJson(cloudMemberDocUrl(clubId, uid) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000);
+    return cloudFetchJson(cloudMemberDocUrl(clubId, targetUid) + '?key=' + FB.apiKey, { method: 'DELETE', headers: cloudAuthHeaders(a) }, 8000);
   }).then(function(r){
     if (r.status !== 200 && r.status !== 404){ showToast('거절하지 못했어요 · 잠시 후 다시 시도해 주세요'); return; }
     showToast('‘' + ((m && m.displayName) || '요청') + '’ 님의 입장 요청을 거절했어요');
@@ -4207,15 +4207,15 @@ function v2RejectMember(uid){
   }).catch(function(){ showToast('거절하지 못했어요 · 연결을 확인해 주세요'); });
 }
 /* 총무: 승인된 멤버 회수 — members/{uid} status:revoked → 즉시 읽기 차단 */
-function v2RevokeMember(uid){
+function v2RevokeMember(targetUid){
   if (inMemberMode() || !S.club || !S.club.clubId) return;
-  var m = (CLOUD.members || []).filter(function(x){ return x.uid === uid; })[0];
+  var m = (CLOUD.members || []).filter(function(x){ return x.uid === targetUid; })[0];
   if (!m) return;
   var clubId = S.club.clubId;
   cloudAuthEnsure().then(function(a){
     var now = Date.now();
     var fields = { role: fsStr(m.role || 'member'), status: fsStr('revoked'), memberId: fsStr(m.memberId || ''), displayName: fsStr(String(m.displayName || '').slice(0, 20)), requestedAt: fsInt(m.requestedAt || now), approvedAt: fsInt(m.approvedAt || now), updatedAt: fsInt(now) };
-    return cloudPatchDoc(cloudMemberDocUrl(clubId, uid), a, fields, Object.keys(fields)).then(function(r){
+    return cloudPatchDoc(cloudMemberDocUrl(clubId, targetUid), a, fields, Object.keys(fields)).then(function(r){
       if (r.status !== 200){ showToast('회수하지 못했어요 · 잠시 후 다시 시도해 주세요'); return; }
       showToast('‘' + (m.displayName || '팀원') + '’ 님의 접근 권한을 회수했어요');
       CLOUD.membersAt = 0;
