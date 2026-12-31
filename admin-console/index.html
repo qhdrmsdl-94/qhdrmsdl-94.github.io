@@ -901,6 +901,61 @@ service cloud.firestore {
       }
     }
 
+    /* ── 13. 《픽셀 여명: 루멘 크로니클》 실서버 랭킹 · 채팅 (v0.6.5 · window.DRPG_FIRESTORE) ──────
+       drpg_rankings/{season}/weeks/{weekKey}/boards/{category}/entries/{uid}  { uid, name, score, updatedAt }
+       drpg_chat/{season}/world/messages/{msgId}   { uid, nickname, titleMark, rank, text, at }
+       drpg_chat/{season}/world/reports/{reportId} { targetUid, nickname, messageId, reason, text, at }
+       drpg_chat/{season}/users/{uid}/blocked/{targetUid}
+       · 읽기: 공개(누구나) · 쓰기: 형식 검증을 통과한 문서만 생성/수정 (채팅 메시지·신고는 수정 불가)
+       · 삭제: 운영자(isAdmin)만 — 단, 검증용 테스트 문서(uid == 'rule_probe')만 공개 삭제 허용 · 차단 목록은 생성/삭제만 */
+    function validRankEntryV2(d) {
+      return d.keys().hasAll(['uid', 'name', 'score', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'name', 'score', 'updatedAt'])
+        && d.uid is string && d.uid.size() > 0 && d.uid.size() <= 48
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 24
+        && d.score is int && d.score >= 0 && d.score <= 1000000000
+        && validTimestamp(d.updatedAt);
+    }
+    function validChatMessageV2(d) {
+      return d.keys().hasAll(['uid', 'nickname', 'text', 'at'])
+        && d.keys().hasOnly(['uid', 'nickname', 'titleMark', 'rank', 'text', 'at'])
+        && d.uid is string && d.uid.size() > 0 && d.uid.size() <= 48
+        && d.nickname is string && d.nickname.size() > 0 && d.nickname.size() <= 20
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 160
+        && validTimestamp(d.at)
+        && (!('rank' in d) || (d.rank is int && d.rank >= 0 && d.rank <= 1000))
+        && (!('titleMark' in d) || (d.titleMark is string && d.titleMark.size() <= 20));
+    }
+    function validChatReportV2(d) {
+      return d.keys().hasAll(['targetUid', 'messageId', 'reason', 'text', 'at'])
+        && d.keys().hasOnly(['targetUid', 'nickname', 'messageId', 'reason', 'text', 'at'])
+        && d.targetUid is string && d.targetUid.size() > 0 && d.targetUid.size() <= 48
+        && d.messageId is string && d.messageId.size() > 0 && d.messageId.size() <= 80
+        && d.reason is string && d.reason.size() > 0 && d.reason.size() <= 40
+        && d.text is string && d.text.size() <= 200
+        && validTimestamp(d.at)
+        && (!('nickname' in d) || (d.nickname is string && d.nickname.size() <= 20));
+    }
+    match /drpg_rankings/{season}/weeks/{weekKey}/boards/{category}/entries/{uid} {
+      allow get, list: if true;
+      allow create, update: if validRankEntryV2(request.resource.data) && request.resource.data.uid == uid;
+      allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
+    }
+    match /drpg_chat/{season}/world/messages/{msgId} {
+      allow get, list: if true;
+      allow create: if validChatMessageV2(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
+    }
+    match /drpg_chat/{season}/world/reports/{reportId} {
+      allow create: if validChatReportV2(request.resource.data);
+      allow get, list, update, delete: if isAdmin();
+    }
+    match /drpg_chat/{season}/users/{uid}/blocked/{targetUid} {
+      allow create, delete: if uid.size() > 0 && uid.size() <= 48 && targetUid.size() > 0 && targetUid.size() <= 48;
+      allow get, list, update: if false;
+    }
+
     /* ── 미사용 컬렉션·경로 기본 deny (문서화 목적의 명시 선언) ──────────
        위에서 허용한 경로 밖의 모든 문서·컬렉션은 읽기·쓰기 모두 거부한다. */
     match /{document=**} {
