@@ -446,6 +446,121 @@ service cloud.firestore {
       allow get, list, update: if false;
     }
 
+    /* ── 14. 《몽글도쿠》 실서버 랭킹 (v0.8.8 · Firestore REST) ────────────────────────────────
+       mdoku_rankings/S1/weeks/{weekKey}/boards/{category}/entries/{uid}  { uid, name, score, animal, updatedAt }
+       · 읽기: 공개(누구나) · 쓰기: uid == docId + 형식 검증 통과한 create/update 만 (season S1 · category snack/stage)
+       · 삭제: 운영자(isAdmin)만 — 단, 검증용 테스트 문서(uid == 'rule_probe')만 공개 삭제 허용 */
+    function validMokuRankEntry(d) {
+      return d.keys().hasAll(['uid', 'name', 'score', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'name', 'score', 'animal', 'updatedAt'])
+        && d.uid is string && d.uid.size() > 0 && d.uid.size() <= 48
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 24
+        && d.score is int && d.score >= 0 && d.score <= 1000000000
+        && (!('animal' in d) || (d.animal is string && d.animal.size() > 0 && d.animal.size() <= 20))
+        && validTimestamp(d.updatedAt);
+    }
+    match /mdoku_rankings/{season}/weeks/{weekKey}/boards/{category}/entries/{uid} {
+      allow get, list: if true;
+      allow create, update: if season == 'S1' && category in ['snack', 'stage']
+        && weekKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && validMokuRankEntry(request.resource.data)
+        && request.resource.data.uid == uid;
+      allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
+    }
+
+    /* ── 14. 《붕붕 루프》 v0.5.12 — 실서버 랭킹 · 실제 유저 고스트 경쟁전 · ☁️ 클라우드 세이브 (window.BBL_FIRESTORE) ──
+       bbl_rankings/{uid}  { uid, name, skin, body, hat, tierIdx, rp, stage, lv, combo, wStage, wLv, wCombo, weekKey, updatedAt }
+       bbl_ghosts/{gid}    { gid, uid, name, skin, body, hat, tierIdx, levelN, mode, totalMs, totalClears, tl, ev, updatedAt }
+       bbl_saves/{uid}     { uid, code, saveJson, updatedAt }
+       · 읽기: 공개(누구나) — 랭킹 보드 조회 · 고스트 조회 · 복구 코드로 세이브 찾기(runQuery code == X)
+       · 쓰기: 형식 검증을 통과한 문서만 생성/수정 — uid == 문서 ID(rankings·saves) · gid == 문서 ID(ghosts)
+       · 삭제: 운영자(isAdmin)만 — 검증용 테스트 문서(uid == 'rule_probe')만 공개 삭제 허용
+       · 비밀번호·결제 토큰 없음: 익명 기기 uid(bbl_*) · 닉네임(2~12자) · 게임 진행 데이터만 저장 */
+    function validBblName(n) {
+      return n is string && n.size() >= 2 && n.size() <= 12;
+    }
+    function validBblRanking(d) {
+      return d.keys().hasAll(['uid', 'name', 'skin', 'body', 'hat', 'tierIdx', 'rp', 'stage', 'lv', 'combo', 'wStage', 'wLv', 'wCombo', 'weekKey', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'name', 'skin', 'body', 'hat', 'tierIdx', 'rp', 'stage', 'lv', 'combo', 'wStage', 'wLv', 'wCombo', 'weekKey', 'updatedAt'])
+        && d.uid is string && d.uid.size() >= 6 && d.uid.size() <= 48 && d.uid.matches('^[a-z0-9_]+$')
+        && validBblName(d.name)
+        && d.skin is string && d.skin.size() > 0 && d.skin.size() <= 24
+        && d.body is string && d.body.size() > 0 && d.body.size() <= 24
+        && d.hat is string && d.hat.size() > 0 && d.hat.size() <= 24
+        && d.tierIdx is int && d.tierIdx >= 0 && d.tierIdx <= 10
+        && d.rp is int && d.rp >= 0 && d.rp <= 10000000
+        && d.stage is int && d.stage >= 0 && d.stage <= 100000
+        && d.lv is int && d.lv >= 1 && d.lv <= 100000
+        && d.combo is int && d.combo >= 0 && d.combo <= 100000
+        && d.wStage is int && d.wStage >= 0 && d.wStage <= 100000
+        && d.wLv is int && d.wLv >= 1 && d.wLv <= 100000
+        && d.wCombo is int && d.wCombo >= 0 && d.wCombo <= 100000
+        && d.weekKey is string && d.weekKey.size() <= 10
+        && validTimestamp(d.updatedAt);
+    }
+    function validBblGhost(d) {
+      return d.keys().hasAll(['gid', 'uid', 'name', 'skin', 'body', 'hat', 'tierIdx', 'levelN', 'mode', 'totalMs', 'totalClears', 'tl', 'ev', 'updatedAt'])
+        && d.keys().hasOnly(['gid', 'uid', 'name', 'skin', 'body', 'hat', 'tierIdx', 'levelN', 'mode', 'totalMs', 'totalClears', 'tl', 'ev', 'updatedAt'])
+        && d.gid is string && d.gid.size() >= 5 && d.gid.size() <= 80 && d.gid.matches('^[A-Za-z0-9_]+$')
+        && d.uid is string && d.uid.size() >= 6 && d.uid.size() <= 48 && d.uid.matches('^[a-z0-9_]+$')
+        && validBblName(d.name)
+        && d.skin is string && d.skin.size() > 0 && d.skin.size() <= 24
+        && d.body is string && d.body.size() > 0 && d.body.size() <= 24
+        && d.hat is string && d.hat.size() > 0 && d.hat.size() <= 24
+        && d.tierIdx is int && d.tierIdx >= 0 && d.tierIdx <= 10
+        && d.levelN is int && d.levelN >= 1 && d.levelN <= 100
+        && d.mode in ['noitem', 'item']
+        && d.totalMs is int && d.totalMs >= 1000 && d.totalMs <= 3600000
+        && d.totalClears is int && d.totalClears >= 1 && d.totalClears <= 50
+        && d.tl is string && d.tl.size() >= 1 && d.tl.size() <= 4000 && d.tl.matches('^[0-9]{1,7}(,[0-9]{1,7}){0,399}$')
+        && d.ev is string && d.ev.size() <= 200 && (d.ev == '' || d.ev.matches('^(shuffle|magnet):[0-9]{1,7}(,(shuffle|magnet):[0-9]{1,7}){0,7}$'))
+        && validTimestamp(d.updatedAt);
+    }
+    function validBblSave(d) {
+      return d.keys().hasAll(['uid', 'code', 'saveJson', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'code', 'saveJson', 'updatedAt'])
+        && d.uid is string && d.uid.size() >= 6 && d.uid.size() <= 48 && d.uid.matches('^[a-z0-9_]+$')
+        && d.code is string && d.code.matches('^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$')
+        && d.saveJson is string && d.saveJson.size() >= 2 && d.saveJson.size() <= 60000
+        && validTimestamp(d.updatedAt);
+    }
+    match /bbl_rankings/{uid} {
+      allow get, list: if true;
+      allow create, update: if validBblRanking(request.resource.data) && request.resource.data.uid == uid;
+      allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
+    }
+    match /bbl_ghosts/{gid} {
+      allow get, list: if true;
+      allow create, update: if validBblGhost(request.resource.data) && request.resource.data.gid == gid;
+      allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
+    }
+    match /bbl_saves/{uid} {
+      allow get, list: if true;
+      allow create, update: if validBblSave(request.resource.data) && request.resource.data.uid == uid;
+      allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
+    }
+
+    /* ── 15. 《몽글도쿠》 클라우드 세이브 (v0.8.8 · 8자리 복구 코드 · Firestore REST) ────────────
+       mdoku_saves/{code}  { uid(=code), v, save(SAVE 전체 JSON 문자열), updatedAt }
+       · list 차단 · 단건 get 공개(복구 코드를 아는 기기만 복원 가능) · create/update 는 docId==uid + 형식 검증 통과 시만
+       · 삭제: 운영자(isAdmin)만 — 단, 검증용 테스트 문서(uid == 'rule_probe')만 공개 삭제 허용 */
+    function validMokuSave(d) {
+      return d.keys().hasAll(['uid', 'v', 'save', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'v', 'save', 'updatedAt'])
+        && d.uid is string && d.uid.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && d.v is int && d.v >= 1 && d.v <= 100
+        && d.save is string && d.save.size() > 0 && d.save.size() <= 300000
+        && validTimestamp(d.updatedAt);
+    }
+    match /mdoku_saves/{uid} {
+      allow list: if false;
+      allow get: if uid.matches('^[A-HJ-NP-Z2-9]{8}$');
+      allow create, update: if uid.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && validMokuSave(request.resource.data)
+        && request.resource.data.uid == uid;
+      allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
+    }
+
     /* ── 미사용 컬렉션·경로 기본 deny (문서화 목적의 명시 선언) ──────────
        위에서 허용한 경로 밖의 모든 문서·컬렉션은 읽기·쓰기 모두 거부한다. */
     match /{document=**} {
