@@ -561,6 +561,116 @@ service cloud.firestore {
       allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
     }
 
+    /* ── 16. 전 앱 공통 — 🔄 업데이트 알림(app_versions) · 🎁 쿠폰/30일 이용권(app_coupons) · 1회 사용 등록(app_coupon_claims) ──
+       확정 출시 10종: pixeldawn · mongledoku · bungbungloop · monglepop · monglesound ·
+                      cadviewer · clubledger · teampayroll · sitepro · gongsu(+ 별칭 gongsucalc) · 전체 공통 all
+       · app_versions/{appId}             { appId, latestVersionCode, latestVersionName, minRequiredVersionCode,
+                                             updateMessage, storeUrl, updatedAt }
+           → 앱(클라이언트)은 단건 get 만 · 목록·생성·수정·삭제는 운영자(isAdmin)만
+       · app_coupons/{appId}/codes/{code}  { code, appId, rewardKind, rewardType, rewardAmount, rewards[],
+                                             maxUses, used, expiresAt, active, note, createdAt, updatedAt }
+           → 앱은 코드를 아는 단건 get 만 · 목록·생성·삭제는 운영자만
+           → 공개 update 는 active · 만료 전 · 한도 미달일 때 used(+1 정확히) · updatedAt 만
+       · app_coupon_claims/{claimId}       claimId = {appId}__{CODE}__{deviceId}
+           { appId, code, deviceId, claimedAt }
+           → 앱은 단건 get(이미 받았는지 확인) 과 1회 create 만 · update 금지 · 목록·삭제는 운영자만 */
+    function validKitTarget(appId) {
+      return appId in ['pixeldawn', 'mongledoku', 'bungbungloop', 'monglepop', 'monglesound', 'cadviewer', 'clubledger', 'teampayroll', 'sitepro', 'gongsu', 'gongsucalc'];
+    }
+    function validKitAppId(appId) {
+      return validKitTarget(appId) || appId == 'all';
+    }
+    function validKitCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 24 && code.matches('^[A-Z0-9][A-Z0-9-]+$');
+    }
+    function validKitRewardType(t) {
+      return t is string && t.size() >= 2 && t.size() <= 24 && t.matches('^[A-Za-z][A-Za-z0-9_]*$');
+    }
+    function validKitRewardMap(r) {
+      return r is map && r.keys().hasAll(['type', 'n']) && r.keys().hasOnly(['type', 'n'])
+        && validKitRewardType(r.type) && r.n is int && r.n >= 1 && r.n <= 10000000;
+    }
+    function validKitCouponDoc(appId, code, d) {
+      return d.keys().hasAll(['code', 'appId', 'rewardKind', 'rewardType', 'rewardAmount', 'rewards', 'maxUses', 'used', 'expiresAt', 'active', 'note', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['code', 'appId', 'rewardKind', 'rewardType', 'rewardAmount', 'rewards', 'maxUses', 'used', 'expiresAt', 'active', 'note', 'createdAt', 'updatedAt'])
+        && d.code == code && validKitCode(d.code)
+        && d.appId == appId && validKitAppId(d.appId)
+        && d.rewardKind in ['currency', 'period']
+        && validKitRewardType(d.rewardType)
+        && d.rewardAmount is int && d.rewardAmount >= 1 && d.rewardAmount <= 10000000
+        && d.rewards is list && d.rewards.size() == 1 && validKitRewardMap(d.rewards[0])
+        && d.rewards[0].type == d.rewardType && d.rewards[0].n == d.rewardAmount
+        && d.maxUses is int && d.maxUses >= 0 && d.maxUses <= 10000000
+        && d.used is int && d.used >= 0
+        && validTimestamp(d.expiresAt)
+        && d.active is bool
+        && d.note is string && d.note.size() <= 60
+        && validTimestamp(d.createdAt) && validTimestamp(d.updatedAt);
+    }
+    match /app_versions/{appId} {
+      allow get: if validKitTarget(appId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && validKitTarget(appId)
+        && request.resource.data.keys().hasAll(['appId', 'latestVersionCode', 'latestVersionName', 'minRequiredVersionCode', 'updateMessage', 'storeUrl', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['appId', 'latestVersionCode', 'latestVersionName', 'minRequiredVersionCode', 'updateMessage', 'storeUrl', 'updatedAt'])
+        && request.resource.data.appId == appId
+        && request.resource.data.latestVersionCode is int && request.resource.data.latestVersionCode >= 0 && request.resource.data.latestVersionCode <= 1000000
+        && request.resource.data.minRequiredVersionCode is int && request.resource.data.minRequiredVersionCode >= 0 && request.resource.data.minRequiredVersionCode <= 1000000
+        && request.resource.data.minRequiredVersionCode <= request.resource.data.latestVersionCode
+        && request.resource.data.latestVersionName is string && request.resource.data.latestVersionName.size() <= 20
+        && request.resource.data.updateMessage is string && request.resource.data.updateMessage.size() <= 200
+        && request.resource.data.storeUrl is string && request.resource.data.storeUrl.size() <= 300
+        && validTimestamp(request.resource.data.updatedAt);
+      allow delete: if isAdmin();
+    }
+    match /app_coupons/{appId}/codes/{code} {
+      allow get: if validKitAppId(appId) && validKitCode(code);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validKitCouponDoc(appId, code, request.resource.data) && request.resource.data.used == 0;
+      allow update: if (isAdmin()
+        && validKitCouponDoc(appId, code, request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt)
+        || (validKitAppId(appId) && validKitCode(code)
+        && resource.data.active == true
+        && resource.data.maxUses is int && resource.data.used is int
+        && (resource.data.maxUses == 0 || resource.data.used < resource.data.maxUses)
+        && (resource.data.expiresAt == 0 || request.time.toMillis() < resource.data.expiresAt)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'updatedAt'])
+        && request.resource.data.used is int
+        && request.resource.data.used == resource.data.used + 1
+        && validTimestamp(request.resource.data.updatedAt));
+      allow delete: if isAdmin();
+    }
+    function validKitClaimId(claimId) {
+      return claimId.matches('^[a-z]{3,14}__[A-Z0-9][A-Z0-9-]{2,23}__[A-Za-z0-9_-]{6,40}$');
+    }
+    function validKitClaimData(claimId, d) {
+      return d.keys().hasAll(['appId', 'code', 'deviceId', 'claimedAt'])
+        && d.keys().hasOnly(['appId', 'code', 'deviceId', 'claimedAt'])
+        && claimId.split('__')[0] == d.appId
+        && claimId.split('__')[1] == d.code
+        && claimId.split('__')[2] == d.deviceId
+        && validKitAppId(d.appId) && validKitCode(d.code)
+        && d.deviceId is string && d.deviceId.size() >= 6 && d.deviceId.size() <= 40 && d.deviceId.matches('^[A-Za-z0-9_-]+$')
+        && validTimestamp(d.claimedAt);
+    }
+    match /app_coupon_claims/{claimId} {
+      allow get: if validKitClaimId(claimId);
+      allow list: if isAdmin();
+      /* 1회 등록 — 쿠폰이 활성 · 만료 전 · 선착순 한도 미달일 때만 새 claim 문서 생성 허용 (이미 있으면 create 가 거부됨) */
+      allow create: if validKitClaimId(claimId)
+        && validKitClaimData(claimId, request.resource.data)
+        && exists(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code))
+        && get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.active == true
+        && (get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.expiresAt == 0
+            || request.time.toMillis() < get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.expiresAt)
+        && (get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.maxUses == 0
+            || get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.used < get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.maxUses);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     /* ── 미사용 컬렉션·경로 기본 deny (문서화 목적의 명시 선언) ──────────
        위에서 허용한 경로 밖의 모든 문서·컬렉션은 읽기·쓰기 모두 거부한다. */
     match /{document=**} {

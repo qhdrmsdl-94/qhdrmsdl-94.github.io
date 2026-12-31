@@ -1071,6 +1071,116 @@ service cloud.firestore {
       allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
     }
 
+    /* ── 16. 전 앱 공통 — 🔄 업데이트 알림(app_versions) · 🎁 쿠폰/30일 이용권(app_coupons) · 1회 사용 등록(app_coupon_claims) ──
+       확정 출시 10종: pixeldawn · mongledoku · bungbungloop · monglepop · monglesound ·
+                      cadviewer · clubledger · teampayroll · sitepro · gongsu(+ 별칭 gongsucalc) · 전체 공통 all
+       · app_versions/{appId}             { appId, latestVersionCode, latestVersionName, minRequiredVersionCode,
+                                             updateMessage, storeUrl, updatedAt }
+           → 앱(클라이언트)은 단건 get 만 · 목록·생성·수정·삭제는 운영자(isAdmin)만
+       · app_coupons/{appId}/codes/{code}  { code, appId, rewardKind, rewardType, rewardAmount, rewards[],
+                                             maxUses, used, expiresAt, active, note, createdAt, updatedAt }
+           → 앱은 코드를 아는 단건 get 만 · 목록·생성·삭제는 운영자만
+           → 공개 update 는 active · 만료 전 · 한도 미달일 때 used(+1 정확히) · updatedAt 만
+       · app_coupon_claims/{claimId}       claimId = {appId}__{CODE}__{deviceId}
+           { appId, code, deviceId, claimedAt }
+           → 앱은 단건 get(이미 받았는지 확인) 과 1회 create 만 · update 금지 · 목록·삭제는 운영자만 */
+    function validKitTarget(appId) {
+      return appId in ['pixeldawn', 'mongledoku', 'bungbungloop', 'monglepop', 'monglesound', 'cadviewer', 'clubledger', 'teampayroll', 'sitepro', 'gongsu', 'gongsucalc'];
+    }
+    function validKitAppId(appId) {
+      return validKitTarget(appId) || appId == 'all';
+    }
+    function validKitCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 24 && code.matches('^[A-Z0-9][A-Z0-9-]+$');
+    }
+    function validKitRewardType(t) {
+      return t is string && t.size() >= 2 && t.size() <= 24 && t.matches('^[A-Za-z][A-Za-z0-9_]*$');
+    }
+    function validKitRewardMap(r) {
+      return r is map && r.keys().hasAll(['type', 'n']) && r.keys().hasOnly(['type', 'n'])
+        && validKitRewardType(r.type) && r.n is int && r.n >= 1 && r.n <= 10000000;
+    }
+    function validKitCouponDoc(appId, code, d) {
+      return d.keys().hasAll(['code', 'appId', 'rewardKind', 'rewardType', 'rewardAmount', 'rewards', 'maxUses', 'used', 'expiresAt', 'active', 'note', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['code', 'appId', 'rewardKind', 'rewardType', 'rewardAmount', 'rewards', 'maxUses', 'used', 'expiresAt', 'active', 'note', 'createdAt', 'updatedAt'])
+        && d.code == code && validKitCode(d.code)
+        && d.appId == appId && validKitAppId(d.appId)
+        && d.rewardKind in ['currency', 'period']
+        && validKitRewardType(d.rewardType)
+        && d.rewardAmount is int && d.rewardAmount >= 1 && d.rewardAmount <= 10000000
+        && d.rewards is list && d.rewards.size() == 1 && validKitRewardMap(d.rewards[0])
+        && d.rewards[0].type == d.rewardType && d.rewards[0].n == d.rewardAmount
+        && d.maxUses is int && d.maxUses >= 0 && d.maxUses <= 10000000
+        && d.used is int && d.used >= 0
+        && validTimestamp(d.expiresAt)
+        && d.active is bool
+        && d.note is string && d.note.size() <= 60
+        && validTimestamp(d.createdAt) && validTimestamp(d.updatedAt);
+    }
+    match /app_versions/{appId} {
+      allow get: if validKitTarget(appId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && validKitTarget(appId)
+        && request.resource.data.keys().hasAll(['appId', 'latestVersionCode', 'latestVersionName', 'minRequiredVersionCode', 'updateMessage', 'storeUrl', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['appId', 'latestVersionCode', 'latestVersionName', 'minRequiredVersionCode', 'updateMessage', 'storeUrl', 'updatedAt'])
+        && request.resource.data.appId == appId
+        && request.resource.data.latestVersionCode is int && request.resource.data.latestVersionCode >= 0 && request.resource.data.latestVersionCode <= 1000000
+        && request.resource.data.minRequiredVersionCode is int && request.resource.data.minRequiredVersionCode >= 0 && request.resource.data.minRequiredVersionCode <= 1000000
+        && request.resource.data.minRequiredVersionCode <= request.resource.data.latestVersionCode
+        && request.resource.data.latestVersionName is string && request.resource.data.latestVersionName.size() <= 20
+        && request.resource.data.updateMessage is string && request.resource.data.updateMessage.size() <= 200
+        && request.resource.data.storeUrl is string && request.resource.data.storeUrl.size() <= 300
+        && validTimestamp(request.resource.data.updatedAt);
+      allow delete: if isAdmin();
+    }
+    match /app_coupons/{appId}/codes/{code} {
+      allow get: if validKitAppId(appId) && validKitCode(code);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validKitCouponDoc(appId, code, request.resource.data) && request.resource.data.used == 0;
+      allow update: if (isAdmin()
+        && validKitCouponDoc(appId, code, request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt)
+        || (validKitAppId(appId) && validKitCode(code)
+        && resource.data.active == true
+        && resource.data.maxUses is int && resource.data.used is int
+        && (resource.data.maxUses == 0 || resource.data.used < resource.data.maxUses)
+        && (resource.data.expiresAt == 0 || request.time.toMillis() < resource.data.expiresAt)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'updatedAt'])
+        && request.resource.data.used is int
+        && request.resource.data.used == resource.data.used + 1
+        && validTimestamp(request.resource.data.updatedAt));
+      allow delete: if isAdmin();
+    }
+    function validKitClaimId(claimId) {
+      return claimId.matches('^[a-z]{3,14}__[A-Z0-9][A-Z0-9-]{2,23}__[A-Za-z0-9_-]{6,40}$');
+    }
+    function validKitClaimData(claimId, d) {
+      return d.keys().hasAll(['appId', 'code', 'deviceId', 'claimedAt'])
+        && d.keys().hasOnly(['appId', 'code', 'deviceId', 'claimedAt'])
+        && claimId.split('__')[0] == d.appId
+        && claimId.split('__')[1] == d.code
+        && claimId.split('__')[2] == d.deviceId
+        && validKitAppId(d.appId) && validKitCode(d.code)
+        && d.deviceId is string && d.deviceId.size() >= 6 && d.deviceId.size() <= 40 && d.deviceId.matches('^[A-Za-z0-9_-]+$')
+        && validTimestamp(d.claimedAt);
+    }
+    match /app_coupon_claims/{claimId} {
+      allow get: if validKitClaimId(claimId);
+      allow list: if isAdmin();
+      /* 1회 등록 — 쿠폰이 활성 · 만료 전 · 선착순 한도 미달일 때만 새 claim 문서 생성 허용 (이미 있으면 create 가 거부됨) */
+      allow create: if validKitClaimId(claimId)
+        && validKitClaimData(claimId, request.resource.data)
+        && exists(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code))
+        && get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.active == true
+        && (get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.expiresAt == 0
+            || request.time.toMillis() < get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.expiresAt)
+        && (get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.maxUses == 0
+            || get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.used < get(/databases/$(database)/documents/app_coupons/$(request.resource.data.appId)/codes/$(request.resource.data.code)).data.maxUses);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     /* ── 미사용 컬렉션·경로 기본 deny (문서화 목적의 명시 선언) ──────────
        위에서 허용한 경로 밖의 모든 문서·컬렉션은 읽기·쓰기 모두 거부한다. */
     match /{document=**} {
@@ -1351,8 +1461,10 @@ service cloud.firestore {
     { id: 'apps',      label: '앱 관리',          short: '앱',   icon: 'apps' },
     { id: 'notices',   label: '공지 · 패치노트',   short: '공지', icon: 'megaphone' },
     { id: 'coupons',   label: '쿠폰 발급',        short: '쿠폰', icon: 'ticket' },
+    { id: 'couponkit', label: '🎁 쿠폰 · 30일 이용권 발급기', short: '이용권', icon: 'gift' },
     { id: 'mail',      label: '우편 전체 발송',     short: '우편', icon: 'mail' },
     { id: 'settings',  label: '점검 · 업데이트',    short: '점검', icon: 'sliders' },
+    { id: 'versions',  label: '🔄 앱 버전 · 업데이트 알림 제어', short: '버전', icon: 'refresh' },
     { id: 'roadmap',   label: '📋 업데이트 예정 · 로드맵', short: '로드맵', icon: 'clipboard' },
     { id: 'cs',        label: '환불 · CS 대응함',   short: 'CS',   icon: 'lifebuoy' },
     { id: 'audit',     label: '변경 이력 · 릴리스',  short: '이력', icon: 'history' },
@@ -1363,8 +1475,134 @@ service cloud.firestore {
     pixeldawn: [
       { t: 'diamonds', l: '다이아' }, { t: 'gold', l: '골드' }, { t: 'transformTickets', l: '변신 소환권' },
       { t: 'petTickets', l: '펫 소환권' }, { t: 'scrolls', l: '보호 주문서' }, { t: 'essence', l: '정수' }
+    ],
+    /* v0.5.13/v0.8.9 쿠폰 어댑터 연동 — 기간제 이용권(일수)도 쿠폰 보상으로 발급 가능 */
+    bungbungloop: [
+      { t: 'dia', l: '다이아' }, { t: 'gold', l: '골드' },
+      { t: 'adfreeDays', l: '광고 제거·2배속 (일)' }, { t: 'speed2xDays', l: '2배속 (일)' }
+    ],
+    mongledoku: [
+      { t: 'snack', l: '간식' }, { t: 'heart', l: '하트' }, { t: 'hint', l: '무료 힌트' },
+      { t: 'adfreeDays', l: '광고 제거 (일)' }, { t: 'passDays', l: '몽글 패스 (일)' }
     ]
   };
+
+  /* ════════════════ 전 앱 공통 키트: 🎁 쿠폰/30일 이용권 발급기 · 🔄 앱 버전/업데이트 알림 제어 ════════════════
+     · 대상: 확정 출시 10종(pixeldawn · mongledoku · bungbungloop · monglepop · monglesound ·
+             cadviewer · clubledger · teampayroll · sitepro · gongsu) + 전체 공통 all
+     · 저장: 로컬 ac.kitcp.<appId>.<CODE> · ac.appver.<appId> ↔ 실서버 app_coupons/{appId}/codes/{code} · app_versions/{appId}
+     · 앱(클라이언트)은 코드 단건 get · 1회 claim 등록 · used+1 만 · 발급·수정·삭제는 운영자(admins/{uid})만 (firestore.rules 16번) */
+  var KIT_APPS = ['pixeldawn', 'mongledoku', 'bungbungloop', 'monglepop', 'monglesound', 'cadviewer', 'clubledger', 'teampayroll', 'sitepro', 'gongsu'];
+  var KIT_CURRENCY = [
+    ['dia', '다이아'], ['gold', '골드'], ['coin', '코인'], ['heart', '하트'], ['hint', '힌트'], ['snack', '간식'], ['ticket', '티켓']
+  ];
+  var KIT_PERIODS = [
+    ['adfreeDays', '광고 제거 이용권 (일)'], ['passDays', '몽글 패스 (일)'], ['proDays', 'PRO 이용권 (일)'], ['speed2xDays', '2배속 이용권 (일)']
+  ];
+  /* 확인된 Android 빌드 기준 기본값 (versionCode · versionName) — 저장 전 초기값으로만 쓴다 */
+  var KIT_VER_DEFAULTS = {
+    pixeldawn:    { code: 10, name: '0.6.6' },
+    mongledoku:   { code: 6,  name: '0.8.8' },
+    bungbungloop: { code: 9,  name: '0.5.12' },
+    monglepop:    { code: 5,  name: '0.9.5' },
+    monglesound:  { code: 1,  name: '0.2.0' },
+    cadviewer:    { code: 16, name: '1.15' },
+    clubledger:   { code: 12, name: '1.10.1' },
+    teampayroll:  { code: 1,  name: '1.7' },
+    sitepro:      { code: 4,  name: '1.3' },
+    gongsu:       { code: 9,  name: '1.6' }
+  };
+  function kitAppLabel(appId) {
+    if (appId === 'all') return '전체 공통';
+    var a = appById(appId);
+    return a ? a.name : appId;
+  }
+  function kitCouponKey(appId, code) { return 'ac.kitcp.' + appId + '.' + code; }
+  function appVersionKey(appId) { return 'ac.appver.' + appId; }
+  function allKitCoupons() {
+    return lsList('ac.kitcp.').filter(function (c) { return c && typeof c.code === 'string' && (c.appId === 'all' || KIT_APPS.indexOf(c.appId) >= 0); });
+  }
+  function kitCouponStatus(c) {
+    if (!c.active) return 'stopped';
+    if (c.expiresAt && c.expiresAt < Date.now()) return 'expired';
+    if (c.maxUses > 0 && (c.used || 0) >= c.maxUses) return 'soldout';
+    return 'active';
+  }
+  function kitCouponStatusTag(c) {
+    var st = kitCouponStatus(c);
+    if (st === 'active') return '<span class="tag ok"><span class="dot"></span>활성</span>';
+    if (st === 'stopped') return '<span class="tag warn">중지됨</span>';
+    if (st === 'soldout') return '<span class="tag">선착순 마감</span>';
+    return '<span class="tag">만료됨</span>';
+  }
+  function kitRewardText(c) {
+    if (c.rewardKind === 'period') {
+      var pt = KIT_PERIODS.filter(function (x) { return x[0] === c.rewardType; })[0];
+      return (pt ? pt[1].replace(' (일)', '') : c.rewardType) + ' ' + fmtNum(c.rewardAmount) + '일';
+    }
+    var rw = REWARDS[c.appId] || [], label = '';
+    for (var i = 0; i < rw.length; i++) if (rw[i].t === c.rewardType) label = rw[i].l;
+    if (!label) { var cc = KIT_CURRENCY.filter(function (x) { return x[0] === c.rewardType; })[0]; label = cc ? cc[1] : c.rewardType; }
+    return label + ' ' + fmtNum(c.rewardAmount) + '개';
+  }
+  function kitCurrencyOptions(appId) {
+    var out = [], seen = {};
+    function add(t, l) { if (!seen[t]) { seen[t] = true; out.push([t, l]); } }
+    if (appId !== 'all') {
+      (REWARDS[appId] || []).forEach(function (r) {
+        if (KIT_PERIODS.some(function (p) { return p[0] === r.t; })) return;
+        add(r.t, r.l);
+      });
+    }
+    KIT_CURRENCY.forEach(function (x) { add(x[0], x[1]); });
+    return out;
+  }
+  function genKitCode(appId) {
+    var chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    function block() { var s = ''; for (var i = 0; i < 4; i++) s += chars.charAt(Math.floor(Math.random() * chars.length)); return s; }
+    for (var t = 0; t < 8; t++) {
+      var code = 'BON-' + block() + '-' + block();
+      if (!lsGet(kitCouponKey(appId, code), null)) return code;
+    }
+    return 'BON-' + block() + '-' + block();
+  }
+  function defaultKitDraft(appId) {
+    return { appId: appId || 'all', code: '', rewardKind: 'currency', currencyType: 'dia', currencyN: '100', periodType: 'adfreeDays', periodDays: '30', maxUses: '100', expires: '', note: '', active: true };
+  }
+  function normalizeAppVersion(appId, x) {
+    var def = defaultAppVersion(appId);
+    var toInt = function (v, fb) { var n = Math.floor(+v); return (isFinite(n) && n >= 0) ? n : fb; };
+    var latest = toInt(x && x.latestVersionCode, def.latestVersionCode);
+    var minReq = Math.min(toInt(x && x.minRequiredVersionCode, 0), latest);
+    return {
+      appId: appId, latestVersionCode: latest,
+      latestVersionName: String(x && x.latestVersionName != null ? x.latestVersionName : def.latestVersionName).trim().slice(0, 20),
+      minRequiredVersionCode: minReq,
+      updateMessage: String(x && x.updateMessage != null ? x.updateMessage : def.updateMessage).trim().slice(0, 120),
+      storeUrl: String(x && x.storeUrl != null ? x.storeUrl : def.storeUrl).trim().slice(0, 300),
+      updatedAt: (x && typeof x.updatedAt === 'number') ? x.updatedAt : 0
+    };
+  }
+  function defaultAppVersion(appId) {
+    var d = KIT_VER_DEFAULTS[appId] || { code: 1, name: (appById(appId) || {}).version || '1.0' };
+    return {
+      appId: appId, latestVersionCode: d.code, latestVersionName: d.name, minRequiredVersionCode: 0,
+      updateMessage: '새 버전이 준비되었어요. 최신 버전으로 업데이트해 주세요.',
+      storeUrl: defaultStoreUrl(appId), updatedAt: 0
+    };
+  }
+  function getAppVersion(appId) {
+    var saved = lsGet(appVersionKey(appId), null);
+    if (!saved || typeof saved !== 'object') return defaultAppVersion(appId);
+    return normalizeAppVersion(appId, Object.assign({}, defaultAppVersion(appId), saved));
+  }
+  function evaluateAppVersion(v, installed) {
+    var ins = Math.floor(+installed);
+    if (!isFinite(ins) || ins < 0) ins = 0;
+    if (v.minRequiredVersionCode > 0 && ins < v.minRequiredVersionCode) return { state: 'force', installed: ins };
+    if (ins < v.latestVersionCode) return { state: 'soft', installed: ins };
+    return { state: 'ok', installed: ins };
+  }
   var FB_CONFIG = {
     apiKey: 'AIzaSyBtGEL43Y-rxT8y6SpmFA6Dz7c06X7PsKw',
     authDomain: 'gongsu-calc-518113.firebaseapp.com',
@@ -1400,7 +1638,9 @@ service cloud.firestore {
     undo: '<path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/>',
     check: '<path d="m5 12 4 4 10-10"/>',
     link: '<path d="M10 14a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>',
-    clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>'
+    clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M12 8v13"/><path d="M12 8c-1.4-2.8-4.6-3.3-4.6-1.4S9.4 8 12 8Zm0 0c1.4-2.8 4.6-3.3 4.6-1.4S14.6 8 12 8Z"/>',
+    refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.6L20 16"/><path d="M20 20v-4h-4"/>'
   };
   function icon(name, size) {
     var s = size || 20;
@@ -1571,6 +1811,8 @@ service cloud.firestore {
     'maint.on': '점검 ON', 'maint.off': '점검 OFF',
     'notice.publish': '공지 발행', 'notice.edit': '공지 수정', 'notice.delete': '공지 삭제', 'notice.toggle': '공지 노출',
     'coupon.issue': '쿠폰 발급', 'coupon.edit': '쿠폰 수정', 'coupon.delete': '쿠폰 삭제', 'coupon.toggle': '쿠폰 상태',
+    'kitcoupon.issue': '이용권 쿠폰 발급', 'kitcoupon.toggle': '이용권 쿠폰 상태', 'kitcoupon.delete': '이용권 쿠폰 삭제',
+    'appver.save': '버전 · 알림 저장',
     'mail.send': '우편 발송', 'mail.cancel': '우편 취소', 'mail.delete': '우편 삭제',
     'roadmap.add': '로드맵 추가', 'roadmap.status': '로드맵 상태', 'roadmap.delete': '로드맵 삭제',
     'backup.export': '백업 내보내기', 'backup.import': '백업 복원', 'system.reset': '기본값 초기화'
@@ -1675,7 +1917,9 @@ service cloud.firestore {
     auditFilterApp: 'all', auditQuery: '',
     emg: { target: 'all', template: 'regular', until: '', msg: null },
     cs: { appId: '', name: '고객님', order: '' },
-    releaseCheck: {}, lastDeletedId: ''
+    releaseCheck: {}, lastDeletedId: '',
+    kit: { draft: null, showAll: false, confirm: '' },
+    ver: { appId: 'pixeldawn', draft: null, installed: '', confirm: '' }
   };
   /* 배지에 실제로 보여 줄 모드 — 실서버 연결 중 오류(읽기/쓰기 실패)가 있으면 '연결 오류'로 정직하게 표시 */
   function displayMode() {
@@ -1912,10 +2156,12 @@ service cloud.firestore {
   function loadRemoteAll() {
     var apps = APPS.filter(function (a) { return remoteSyncable(a.id); });
     var result = { ok: true, at: 0, counts: { notices: 0, coupons: 0, mails: 0, configs: 0 }, errors: [] };
-    var fetched = { notices: {}, coupons: {}, mails: {}, config: {}, okNotices: {}, okCoupons: {}, okMails: {}, okConfig: {} };
-    var chain = Promise.resolve();
+    var fetched = { notices: {}, coupons: {}, mails: {}, config: {}, okNotices: {}, okCoupons: {}, okMails: {}, okConfig: {}, kitCoupons: {}, okKitCoupons: {}, appVer: {}, okAppVer: {} };
+    /* 앱별 4종(config → notices → coupons → mail_broadcasts)은 앱 안에서만 순서를 지키고,
+       12종 앱끼리는 **병렬**로 읽어 연결 동기화 시간을 줄인다. */
+    var chains = [];
     apps.forEach(function (a) {
-      chain = chain.then(function () {
+      chains.push(Promise.resolve().then(function () {
         return fsRequest('GET', 'apps/' + a.id + '/config/runtime', null, { what: a.id + ' 설정 읽기' }).then(function (doc) {
           fetched.okConfig[a.id] = true;
           if (doc && doc.fields) { fetched.config[a.id] = fsDec(doc.fields); result.counts.configs++; }
@@ -1954,9 +2200,11 @@ service cloud.firestore {
             fetched.mails[a.id][m.id] = m; result.counts.mails++;
           });
         }).catch(function (e) { fetched.okMails[a.id] = false; result.errors.push(a.id + ' 우편 · ' + connErrText(e)); });
-      });
+      }));
     });
-    return chain.then(function () {
+    /* 전 앱 공통 키트(app_coupons · app_versions)는 기본 동기화(48회)가 끝난 뒤 **배경으로 따로** 읽는다
+       — 기본 동기화의 응답 시간·문서 수(counts)를 거치지 않게 하기 위함. loadRemoteKit() 참고. */
+    return Promise.all(chains).then(function () {
       /* 1) 설정: 서버 문서가 있는 앱만 덮어쓰기 (404 = 기본값 유지) */
       apps.forEach(function (a) { if (fetched.okConfig[a.id] && fetched.config[a.id]) lsSet('ac.config.' + a.id, fetched.config[a.id]); });
       /* 2) 공지: 한 앱이라도 목록을 받아왔으면 실서버 기준으로 미러 교체 (로컬 데모 시드 제거) */
@@ -1995,7 +2243,70 @@ service cloud.firestore {
         state.connError = '';
       }
       try { render(); } catch (e) {}
+      scheduleRemoteKitSync();
       return result;
+    });
+  }
+  /* 전 앱 공통 키트 원격 미러 — app_coupons/{appId}/codes (10종 + all) · app_versions/{appId} (10종)
+     404 는 "아직 발급/설정한 적 없음"으로 간주해 오류로 잡지 않는다. */
+  var _kitSyncPromise = null;
+  function scheduleRemoteKitSync() {
+    if (state.mode !== 'connected') return;
+    if (_kitSyncPromise) return;
+    _kitSyncPromise = Promise.resolve().then(function () { return new Promise(function (res) { setTimeout(res, 0); }); }).then(loadRemoteKit).then(function () { _kitSyncPromise = null; }, function () { _kitSyncPromise = null; });
+  }
+  function loadRemoteKit() {
+    if (state.mode !== 'connected') return Promise.resolve();
+    var fetched = { kitCoupons: {}, okKitCoupons: {}, appVer: {}, okAppVer: {} };
+    var jobs = [], errs = [];
+    ['all'].concat(KIT_APPS).forEach(function (kid) {
+      jobs.push(fsRequest('GET', 'app_coupons/' + kid + '/codes?pageSize=200', null, { what: '이용권 쿠폰 읽기(' + kid + ')' }).then(function (jn) {
+        fetched.kitCoupons[kid] = {};
+        (jn && jn.documents || []).forEach(function (doc) {
+          var kc = fsDec(doc.fields || {});
+          var did = doc.name ? doc.name.split('/').pop() : '';
+          kc.code = kc.code || did; kc.appId = kid;
+          if (kc.code) fetched.kitCoupons[kid][kc.code] = kc;
+        });
+        fetched.okKitCoupons[kid] = true;
+      }).catch(function (e) {
+        if (e && e.status === 404) { fetched.kitCoupons[kid] = {}; fetched.okKitCoupons[kid] = true; return; }
+        fetched.okKitCoupons[kid] = false;
+        errs.push(kid + ' 이용권 쿠폰 · ' + connErrText(e));
+      }));
+      if (KIT_APPS.indexOf(kid) >= 0) jobs.push(fsRequest('GET', 'app_versions/' + kid, null, { what: '버전 설정 읽기(' + kid + ')' }).then(function (doc) {
+        fetched.okAppVer[kid] = true;
+        if (doc && doc.fields) fetched.appVer[kid] = fsDec(doc.fields);
+      }).catch(function (e) {
+        if (e && e.status === 404) { fetched.okAppVer[kid] = true; return; }
+        fetched.okAppVer[kid] = false;
+        errs.push(kid + ' 버전 설정 · ' + connErrText(e));
+      }));
+    });
+    return Promise.all(jobs).then(function () {
+      if (state.mode !== 'connected') return;
+      /* 5) 이용권 쿠폰 발급기(app_coupons) 미러 교체 — 목록을 받아온 대상만 (404 = 빈 목록) */
+      ['all'].concat(KIT_APPS).forEach(function (kid) {
+        if (!fetched.okKitCoupons[kid]) return;
+        var kprefix = 'ac.kitcp.' + kid + '.';
+        try {
+          var kdel = [];
+          for (var ki = 0; ki < localStorage.length; ki++) { var kk = localStorage.key(ki); if (kk && kk.indexOf(kprefix) === 0) kdel.push(kk); }
+          kdel.forEach(function (kk) { lsDel(kk); });
+        } catch (e) {}
+        var kmap = fetched.kitCoupons[kid] || {};
+        Object.keys(kmap).forEach(function (code) { lsSet(kitCouponKey(kid, code), kmap[code]); });
+      });
+      /* 6) 앱 버전 제어(app_versions) 미러 — 서버 문서가 있는 앱만 덮어쓰기 (404 = 기본값 유지) */
+      KIT_APPS.forEach(function (aid) {
+        if (fetched.okAppVer[aid] && fetched.appVer[aid]) lsSet(appVersionKey(aid), normalizeAppVersion(aid, fetched.appVer[aid]));
+      });
+      if (errs.length) {
+        state.connError = errs[0] + (errs.length > 1 ? ' 외 ' + (errs.length - 1) + '건' : '');
+        toast('실서버 키트 동기화 오류 — ' + state.connError, 'err');
+        renderChrome();
+      }
+      if (state.view === 'couponkit' || state.view === 'versions') { try { render(); } catch (e) {} }
     });
   }
   /* ── Firebase Auth: browserLocalPersistence(LOCAL) 명시 + 페이지 로드 시 자동 세션 복원 ── */
@@ -3058,6 +3369,346 @@ service cloud.firestore {
       + '</div>';
   }
 
+  /* ════════════════ 뷰: 🎁 쿠폰 · 30일 이용권 발급기 (전 앱 10종 + 전체 공통) ════════════════ */
+  function ensureKitDraft() {
+    if (!state.kit.draft) state.kit.draft = defaultKitDraft('all');
+    return state.kit.draft;
+  }
+  function captureKitDOM() {
+    var d = state.kit.draft; if (!d) return;
+    var el;
+    if ((el = document.getElementById('kc-app'))) d.appId = el.value;
+    if ((el = document.getElementById('kc-code'))) d.code = el.value.toUpperCase();
+    if ((el = document.getElementById('kc-ctype'))) d.currencyType = el.value;
+    if ((el = document.getElementById('kc-cn'))) d.currencyN = el.value;
+    if ((el = document.getElementById('kc-ptype'))) d.periodType = el.value;
+    if ((el = document.getElementById('kc-pn'))) d.periodDays = el.value;
+    if ((el = document.getElementById('kc-max'))) d.maxUses = el.value;
+    if ((el = document.getElementById('kc-exp'))) d.expires = el.value;
+    if ((el = document.getElementById('kc-note'))) d.note = el.value;
+    if ((el = document.getElementById('kc-active'))) d.active = el.checked;
+  }
+  function kitItemHTML(c) {
+    var ck = 'kit:' + c.appId + ':' + c.code;
+    var lim = c.maxUses === 0 ? '무제한' : fmtNum(c.maxUses) + '명';
+    var exp = c.expiresAt ? '만료 ' + toDateInput(c.expiresAt) + ' (' + ddayText(c.expiresAt) + ')' : '만료 없음';
+    var del = state.kit.confirm === ck
+      ? '<button class="btn sm danger" type="button" data-action="kit-delete" data-app="' + esc(c.appId) + '" data-id="' + esc(c.code) + '">정말 삭제</button><button class="btn sm" type="button" data-action="kit-confirm-cancel">취소</button>'
+      : '<button class="btn sm" type="button" data-action="kit-delete-ask" data-app="' + esc(c.appId) + '" data-id="' + esc(c.code) + '">삭제</button>';
+    return '<article class="item" data-kit-code="' + esc(c.code) + '" data-kit-app="' + esc(c.appId) + '">'
+      + '<div class="item-top"><div class="code-line"><code class="code">' + esc(c.code) + '</code><button class="icon-btn" type="button" data-action="kit-copy" data-id="' + esc(c.code) + '" aria-label="쿠폰 코드 복사">' + icon('copy', 17) + '</button></div><div class="tag-row">' + kitCouponStatusTag(c) + '</div></div>'
+      + '<div class="chips"><span class="tag key">' + esc(kitAppLabel(c.appId)) + '</span><span class="tag">' + (c.rewardKind === 'period' ? '기간제 이용권' : '재화') + '</span><span class="tag">' + esc(kitRewardText(c)) + '</span></div>'
+      + '<p class="meta">사용 ' + fmtNum(c.used || 0) + ' / ' + lim + ' · ' + exp + (c.note ? ' · ' + esc(c.note) : '') + '</p>'
+      + '<div class="item-actions">'
+      + '<button class="btn sm" type="button" data-action="kit-toggle" data-app="' + esc(c.appId) + '" data-id="' + esc(c.code) + '">' + (c.active ? '즉시 중지' : '재개') + '</button>'
+      + del + '</div></article>';
+  }
+  function viewCouponKit() {
+    var d = ensureKitDraft();
+    var editingApp = (d.appId === 'all' || KIT_APPS.indexOf(d.appId) >= 0) ? d.appId : 'all';
+    var curOpts = kitCurrencyOptions(editingApp);
+    if (!curOpts.some(function (o) { return o[0] === d.currencyType; })) d.currencyType = curOpts[0][0];
+    if (!KIT_PERIODS.some(function (p) { return p[0] === d.periodType; })) d.periodType = KIT_PERIODS[0][0];
+    var appOpts = '<option value="all"' + (editingApp === 'all' ? ' selected' : '') + '>🎁 전체 공통 (all)</option>'
+      + CAT_IDS.map(function (c) {
+          var order = APPS.map(function (x) { return x.id; });
+          var list = KIT_APPS.filter(function (id) { return catOfApp(id) === c; }).sort(function (x, y) { return order.indexOf(x) - order.indexOf(y); });
+          if (!list.length) return '';
+          return '<optgroup label="' + catMeta(c).label + '">' + list.map(function (id) {
+            var a = appById(id) || { name: id, emoji: '📱' };
+            return '<option value="' + id + '"' + (id === editingApp ? ' selected' : '') + '>' + esc(a.name) + ' (' + id + ')</option>';
+          }).join('') + '</optgroup>';
+        }).join('');
+    var kindSeg = '<div class="seg" id="kc-kind-seg" role="group" aria-label="보상 타입">'
+      + '<button type="button" data-action="kit-kind" data-v="currency" aria-pressed="' + (d.rewardKind === 'currency') + '">재화 (수량)</button>'
+      + '<button type="button" data-action="kit-kind" data-v="period" aria-pressed="' + (d.rewardKind === 'period') + '">기간제 이용권 (일)</button></div>';
+    var rewardFields;
+    if (d.rewardKind === 'period') {
+      var pOpts = KIT_PERIODS.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === d.periodType ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('');
+      rewardFields = '<div class="ug-grid">'
+        + '<div class="field"><label for="kc-ptype">이용권 종류</label><select id="kc-ptype">' + pOpts + '</select></div>'
+        + '<div class="field"><label for="kc-pn">이용 일수</label><input id="kc-pn" type="number" inputmode="numeric" min="1" step="1" value="' + esc(String(d.periodDays)) + '"><span class="hint">예: 30 → 30일 이용권 (adfreeDays · passDays · proDays)</span></div>'
+        + '</div>';
+    } else {
+      var cOpts = curOpts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === d.currencyType ? ' selected' : '') + '>' + esc(o[1]) + ' (' + o[0] + ')</option>'; }).join('');
+      rewardFields = '<div class="ug-grid">'
+        + '<div class="field"><label for="kc-ctype">재화 종류</label><select id="kc-ctype">' + cOpts + '</select></div>'
+        + '<div class="field"><label for="kc-cn">수량</label><input id="kc-cn" type="number" inputmode="numeric" min="1" step="1" value="' + esc(String(d.currencyN)) + '"><span class="hint">예: 다이아 100 · 코인 500 · 힌트 3</span></div>'
+        + '</div>';
+    }
+    var all = allKitCoupons();
+    var list = all.filter(function (c) { return state.kit.showAll || c.appId === editingApp; }).sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); });
+    var items = list.length ? list.map(kitItemHTML).join('') : '<div class="empty">' + (state.kit.showAll ? '발급한 쿠폰이 없습니다.' : esc(kitAppLabel(editingApp)) + '로 발급한 쿠폰이 없습니다.<br>왼쪽에서 코드를 만들어 발급해 보세요.') + '</div>';
+    var listTitle = state.kit.showAll ? '전체 쿠폰 목록' : esc(kitAppLabel(editingApp)) + ' 쿠폰 목록';
+    return '<div class="view">'
+      + '<header class="view-head"><h1>🎁 쿠폰 · 30일 이용권 발급기</h1><p class="lead">전 앱 10종 + 전체 공통 쿠폰을 발급합니다. 재화 수량 또는 기간제 이용권(30일 광고 제거 · 패스 · PRO)을 선착순 인원과 만료일로 제한할 수 있습니다.</p></header>'
+      + '<div class="split">'
+      + '<section class="card"><div class="block-head"><h2>쿠폰 발급</h2><span class="cap">app_coupons/{appId}/codes/{code}</span></div>'
+      + '<form data-form="kitcoupon" novalidate>'
+      + '<div class="field"><label for="kc-app">대상 앱</label><select id="kc-app">' + appOpts + '</select><span class="hint">전체 공통(all)은 모든 앱의 쿠폰 입력칸에서 쓸 수 있습니다.</span></div>'
+      + '<div class="field"><label for="kc-code">쿠폰 코드</label><div class="code-line"><input id="kc-code" type="text" maxlength="24" placeholder="BON-XXXX-XXXX" value="' + esc(d.code) + '" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn sm" type="button" data-action="kit-gen">자동 생성</button></div><span class="hint">영문 대문자 · 숫자 · 하이픈 3~24자. 자동 생성은 BON-XXXX-XXXX 형식입니다.</span></div>'
+      + '<div class="field"><span class="lbl">보상 타입</span>' + kindSeg + '</div>'
+      + rewardFields
+      + '<div class="ug-grid">'
+      + '<div class="field"><label for="kc-max">선착순 최대 사용 인원</label><input id="kc-max" type="number" inputmode="numeric" min="0" step="1" value="' + esc(String(d.maxUses)) + '"><span class="hint">0 = 무제한 · 예: 1(1명만) / 100 / 0</span></div>'
+      + '<div class="field"><label for="kc-exp">만료일 <span class="opt">(비우면 무기한)</span></label><input id="kc-exp" type="date" value="' + esc(d.expires) + '"></div>'
+      + '</div>'
+      + '<div class="field"><label for="kc-note">메모 <span class="opt">(선택)</span></label><input id="kc-note" type="text" maxlength="60" placeholder="예: 설 연휴 30일 광고 제거" value="' + esc(d.note) + '"></div>'
+      + '<label class="sw"><input type="checkbox" id="kc-active"' + (d.active ? ' checked' : '') + '><span class="track"></span><span>' + (d.active ? '발급 즉시 활성' : '비활성 상태로 발급 (사용 불가)') + '</span></label>'
+      + '<p class="form-err" id="kitErr" role="alert" hidden></p>'
+      + '<div class="form-actions"><button class="btn primary" type="submit">쿠폰 발급</button></div>'
+      + '</form></section>'
+      + '<section class="card"><div class="block-head"><h2>' + listTitle + ' <span class="count">' + list.length + '</span></h2>'
+      + '<button class="btn sm" type="button" data-action="kit-show-all" aria-pressed="' + (!!state.kit.showAll) + '">' + (state.kit.showAll ? '선택 앱만 보기' : '전체 ' + all.length + '개 보기') + '</button></div>'
+      + '<div class="items" id="kitList">' + items + '</div></section>'
+      + '</div></div>';
+  }
+  function remoteKitCoupon(rec, del) {
+    if (state.mode !== 'connected') return;
+    if (!(rec.appId === 'all' || KIT_APPS.indexOf(rec.appId) >= 0)) return;
+    var p = 'app_coupons/' + rec.appId + '/codes';
+    var what = (del ? '이용권 쿠폰 삭제(' : '이용권 쿠폰 저장(') + rec.appId + ')';
+    var op = del ? remoteDelete(p, rec.code, what) : remoteSave(p, rec.code, rec, what);
+    op.then(recountSyncFromLocal).catch(function (e) { noteConnError(del ? '실서버 삭제 실패' : '실서버 저장 실패', e); });
+  }
+  function submitKitCoupon() {
+    captureKitDOM();
+    clearFormError('kitErr');
+    var d = state.kit.draft;
+    var appId = (d.appId === 'all' || KIT_APPS.indexOf(d.appId) >= 0) ? d.appId : 'all';
+    var code = (d.code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(code)) { formError('kitErr', '쿠폰 코드는 영문 대문자 · 숫자 · 하이픈 3~24자로 입력해 주세요.', 'kc-code'); return; }
+    var kind = d.rewardKind === 'period' ? 'period' : 'currency';
+    var rType, rAmount;
+    if (kind === 'period') {
+      rType = d.periodType;
+      if (!KIT_PERIODS.some(function (p) { return p[0] === rType; })) rType = KIT_PERIODS[0][0];
+      rAmount = Math.floor(+d.periodDays);
+      if (!isFinite(rAmount) || rAmount < 1 || rAmount > 3650) { formError('kitErr', '이용 일수는 1~3650 사이의 정수로 입력해 주세요. 예: 30', 'kc-pn'); return; }
+    } else {
+      var opts = kitCurrencyOptions(appId);
+      rType = d.currencyType;
+      if (!opts.some(function (o) { return o[0] === rType; })) rType = opts[0][0];
+      rAmount = Math.floor(+d.currencyN);
+      if (!isFinite(rAmount) || rAmount < 1 || rAmount > 10000000) { formError('kitErr', '재화 수량은 1~10,000,000 사이의 정수로 입력해 주세요.', 'kc-cn'); return; }
+    }
+    var maxUses = Math.floor(+d.maxUses);
+    if (d.maxUses === '' || !isFinite(maxUses) || maxUses < 0 || maxUses > 10000000) { formError('kitErr', '선착순 최대 사용 인원은 0(무제한) 이상의 정수로 입력해 주세요.', 'kc-max'); return; }
+    var expiresAt = 0;
+    if (d.expires) {
+      var t = new Date(d.expires + 'T23:59:59').getTime();
+      if (!isFinite(t)) { formError('kitErr', '만료일 형식이 올바르지 않습니다.', 'kc-exp'); return; }
+      if (t < Date.now() - DAY) { formError('kitErr', '만료일이 지난 날짜입니다. 오늘 이후로 선택해 주세요.', 'kc-exp'); return; }
+      expiresAt = t;
+    }
+    var note = (d.note || '').trim().slice(0, 60);
+    var key = kitCouponKey(appId, code);
+    if (lsGet(key, null)) { formError('kitErr', '이미 같은 대상에 같은 코드의 쿠폰이 있습니다: ' + code, 'kc-code'); return; }
+    var now = Date.now();
+    var rec = { code: code, appId: appId, rewardKind: kind, rewardType: rType, rewardAmount: rAmount, rewards: [{ type: rType, n: rAmount }], maxUses: maxUses, used: 0, active: !!d.active, expiresAt: expiresAt, note: note, createdAt: now, updatedAt: now };
+    lsSet(key, rec);
+    remoteKitCoupon(rec, false);
+    addActivity('쿠폰 발급 — ' + code + ' · ' + kitAppLabel(appId) + ' · ' + kitRewardText(rec));
+    addAudit({ kind: 'kitcoupon.issue', appId: appId === 'all' ? 'all' : appId, title: '쿠폰 발급 — ' + code + ' (' + kitAppLabel(appId) + ')', changes: [
+      { k: '보상', to: (kind === 'period' ? '기간제 이용권 ' : '재화 ') + kitRewardText(rec) },
+      { k: '선착순 인원', to: maxUses === 0 ? '무제한' : maxUses + '명' },
+      { k: '만료', to: expiresAt ? toDateInput(expiresAt) : '무기한' },
+      { k: '상태', to: d.active ? '활성' : '비활성' }
+    ] });
+    state.kit.draft = defaultKitDraft(appId);
+    state.kit.confirm = '';
+    toast('쿠폰 ' + code + '을(를) 발급했습니다 · ' + kitRewardText(rec), 'ok');
+    render();
+  }
+  function toggleKitCoupon(appId, code) {
+    var key = kitCouponKey(appId, code);
+    var c = lsGet(key, null); if (!c) { toast('쿠폰을 찾을 수 없습니다', 'err'); return; }
+    var was = c.active;
+    c.active = !c.active; c.updatedAt = Date.now();
+    lsSet(key, c); remoteKitCoupon(c, false);
+    addActivity((c.active ? '쿠폰 재개 — ' : '쿠폰 즉시 중지 — ') + code + ' (' + kitAppLabel(appId) + ')');
+    addAudit({ kind: 'kitcoupon.toggle', appId: appId, title: (c.active ? '쿠폰 재개 — ' : '쿠폰 즉시 중지 — ') + code + ' (' + kitAppLabel(appId) + ')', changes: [{ k: '상태', from: was ? '활성' : '중지됨', to: c.active ? '활성' : '중지됨' }] });
+    toast(c.active ? '쿠폰을 다시 활성화했습니다' : '쿠폰을 즉시 중지했습니다 — 이제 앱에서 사용할 수 없습니다', 'ok');
+    state.kit.confirm = ''; render();
+  }
+  function deleteKitCoupon(appId, code) {
+    var key = kitCouponKey(appId, code);
+    var c = lsGet(key, null); if (!c) return;
+    lsDel(key); remoteKitCoupon(c, true);
+    addActivity('쿠폰 삭제 — ' + code + ' (' + kitAppLabel(appId) + ')');
+    addAudit({ kind: 'kitcoupon.delete', appId: appId, title: '쿠폰 삭제 — ' + code + ' (' + kitAppLabel(appId) + ')', changes: [{ k: '코드', from: code, to: '삭제됨' }] });
+    state.kit.confirm = '';
+    toast('쿠폰을 삭제했습니다', 'ok');
+    render();
+  }
+
+  /* ════════════════ 뷰: 🔄 앱 버전 · 업데이트 알림 제어 (app_versions/{appId}) ════════════════ */
+  function verDraftFrom(v) {
+    return { appId: v.appId, latestVersionCode: String(v.latestVersionCode), latestVersionName: v.latestVersionName || '', minRequiredVersionCode: String(v.minRequiredVersionCode), updateMessage: v.updateMessage || '', storeUrl: v.storeUrl || '', updatedAt: v.updatedAt || 0 };
+  }
+  function ensureVerDraft() {
+    if (!state.ver.draft || state.ver.draft.appId !== state.ver.appId) {
+      var v = getAppVersion(state.ver.appId);
+      state.ver.draft = verDraftFrom(v);
+      state.ver.installed = String(Math.max(0, (v.latestVersionCode || 1) - 1));
+    }
+    if (state.ver.installed === '' || state.ver.installed == null) state.ver.installed = '0';
+    return state.ver.draft;
+  }
+  function captureVerDOM() {
+    var d = state.ver.draft; if (!d) return;
+    var el;
+    if ((el = document.getElementById('v-code'))) d.latestVersionCode = el.value;
+    if ((el = document.getElementById('v-name'))) d.latestVersionName = el.value;
+    if ((el = document.getElementById('v-min'))) d.minRequiredVersionCode = el.value;
+    if ((el = document.getElementById('v-msg'))) d.updateMessage = el.value;
+    if ((el = document.getElementById('v-url'))) d.storeUrl = el.value;
+    if ((el = document.getElementById('v-installed'))) state.ver.installed = el.value;
+  }
+  function verInstalledNum() {
+    var n = Math.floor(+state.ver.installed);
+    return (isFinite(n) && n >= 0) ? n : 0;
+  }
+  function verDraftPreview(d) {
+    var latest = Math.floor(+d.latestVersionCode); if (!isFinite(latest) || latest < 0) latest = 0;
+    var minReq = Math.floor(+d.minRequiredVersionCode); if (!isFinite(minReq) || minReq < 0) minReq = 0;
+    return {
+      appId: d.appId, latestVersionCode: latest, latestVersionName: String(d.latestVersionName || '').trim().slice(0, 20),
+      minRequiredVersionCode: Math.min(minReq, latest), updateMessage: String(d.updateMessage || '').trim().slice(0, 120), storeUrl: String(d.storeUrl || '').trim()
+    };
+  }
+  function verDraftDirty(d) {
+    var v = getAppVersion(d.appId);
+    var p = verDraftPreview(d);
+    return p.latestVersionCode !== v.latestVersionCode || p.latestVersionName !== v.latestVersionName || Math.floor(+d.minRequiredVersionCode || 0) !== v.minRequiredVersionCode
+      || String(d.updateMessage || '').trim() !== v.updateMessage || String(d.storeUrl || '').trim() !== v.storeUrl;
+  }
+  function verPreviewStatusHTML(v, installed) {
+    var ev = evaluateAppVersion(v, installed);
+    var tag = ev.state === 'force' ? '<span class="tag danger"><span class="dot"></span>강제 업데이트 (닫기 불가)</span>'
+      : ev.state === 'soft' ? '<span class="tag warn"><span class="dot"></span>일반 업데이트 (선택 팝업)</span>'
+      : '<span class="tag ok"><span class="dot"></span>최신 버전 (팝업 없음)</span>';
+    return '설치된 버전 코드 <b>' + ev.installed + '</b> 기준: ' + tag + '<span class="cap">최신 vc ' + v.latestVersionCode + ' (v' + esc(v.latestVersionName || '-') + ') · 강제 기준 ' + (v.minRequiredVersionCode > 0 ? 'vc ' + v.minRequiredVersionCode : '없음') + '</span>';
+  }
+  function verPopupHTML(v, installed) {
+    var ev = evaluateAppVersion(v, installed);
+    if (ev.state === 'ok') return '<div class="ug-status"><b>업데이트 안내가 뜨지 않습니다.</b> 설치된 버전 코드(' + ev.installed + ')가 최신 버전 코드(' + v.latestVersionCode + ') 이상입니다.</div>';
+    var force = ev.state === 'force';
+    var msg = String(v.updateMessage || '').trim() || (force ? '원활한 이용을 위해 최신 버전으로 업데이트해 주세요.' : '새 버전이 준비되었어요. 최신 버전으로 업데이트해 주세요.');
+    var title = force ? '업데이트가 필요해요' : '새 버전이 준비되었어요';
+    return '<div class="ugp" data-kind="' + (force ? 'force' : 'soft') + '">'
+      + '<span class="ugp-badge ' + (force ? 'force' : 'soft') + '">' + (force ? '필수 업데이트' : '업데이트 안내') + '</span>'
+      + '<h3 class="ugp-title">' + esc(title) + '</h3>'
+      + '<div class="ugp-ver"><span>설치</span><b>vc ' + ev.installed + '</b><span>→</span><span>최신</span><b>vc ' + v.latestVersionCode + (v.latestVersionName ? ' · v' + esc(v.latestVersionName) : '') + '</b></div>'
+      + '<p class="ugp-msg">' + esc(msg) + '</p>'
+      + (force
+        ? '<div class="ugp-actions"><div class="ugp-btn primary">업데이트</div></div><p class="ugp-note">닫기 불가 · [업데이트] 버튼만 표시 (강제 기준 vc ' + v.minRequiredVersionCode + ' 미만)</p>'
+        : '<div class="ugp-actions"><div class="ugp-btn later">나중에</div><div class="ugp-btn primary">업데이트</div></div><p class="ugp-note">[나중에]를 누르면 이번 실행에서는 넘어갑니다. (일반 업데이트 · 최신 vc ' + v.latestVersionCode + ' 미만)</p>')
+      + '</div>';
+  }
+  function refreshVerPreview() {
+    var d = state.ver.draft; if (!d) return;
+    var v = verDraftPreview(d), ins = verInstalledNum();
+    var st = document.getElementById('v-preview-status');
+    if (st) st.innerHTML = verPreviewStatusHTML(v, ins);
+    var body = document.getElementById('v-preview-body');
+    if (body) body.innerHTML = verPopupHTML(v, ins);
+  }
+  function viewVersions() {
+    if (KIT_APPS.indexOf(state.ver.appId) < 0) state.ver.appId = KIT_APPS[0];
+    var a = appById(state.ver.appId) || { name: state.ver.appId, emoji: '📱' };
+    var d = ensureVerDraft();
+    var vPrev = verDraftPreview(d), installed = verInstalledNum();
+    var dirty = verDraftDirty(d);
+    var appOpts = KIT_APPS.map(function (id) {
+      var x = appById(id) || { name: id, emoji: '📱' };
+      return '<option value="' + id + '"' + (id === state.ver.appId ? ' selected' : '') + '>' + esc(x.emoji || '📱') + ' ' + esc(x.name) + ' (' + id + ')</option>';
+    }).join('');
+    var formCard = '<section class="card"><div class="block-head"><h2>' + esc(a.name) + ' 버전 · 업데이트 알림</h2><span class="tag warn" id="v-dirty"' + (dirty ? '' : ' hidden') + '>저장되지 않은 변경</span></div>'
+      + '<form data-form="appversion" novalidate>'
+      + '<div class="field"><label for="v-app">대상 앱 (확정 출시 10종)</label><select id="v-app">' + appOpts + '</select><span class="hint">보류작(솔잎 마을 · 모닥불 마피아)은 제외 · 공수계산기는 appId gongsu 로 저장합니다.</span></div>'
+      + '<div class="ug-subhead"><h3>버전 코드</h3><span class="cap">app_versions/{appId}</span></div>'
+      + '<div class="ug-grid">'
+      + '<div class="field"><label for="v-code">최신 버전 코드 <span class="opt">latestVersionCode</span></label><input id="v-code" type="number" inputmode="numeric" min="0" step="1" value="' + esc(d.latestVersionCode) + '"><span class="hint">설치된 코드가 이 값보다 작으면 업데이트 팝업이 뜹니다.</span></div>'
+      + '<div class="field"><label for="v-name">최신 버전 이름 <span class="opt">latestVersionName</span></label><input id="v-name" type="text" maxlength="20" placeholder="예: 0.6.6" value="' + esc(d.latestVersionName) + '" autocomplete="off"><span class="hint">팝업에 v0.6.6 처럼 표시됩니다.</span></div>'
+      + '</div>'
+      + '<div class="ug-grid">'
+      + '<div class="field"><label for="v-min">강제 업데이트 기준 코드 <span class="opt">minRequiredVersionCode</span></label><input id="v-min" type="number" inputmode="numeric" min="0" step="1" value="' + esc(d.minRequiredVersionCode) + '"><span class="hint">설치된 코드가 이 값보다 작으면 닫기 불가 [업데이트]만 · 0 = 강제 없음</span></div>'
+      + '<div class="field"><label for="v-url">스토어 URL <span class="opt">storeUrl</span></label><div class="store-row"><input id="v-url" type="text" inputmode="url" maxlength="300" placeholder="' + esc(defaultStoreUrl(state.ver.appId) || 'https://play.google.com/store/apps/details?id=...') + '" value="' + esc(d.storeUrl) + '" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn sm" type="button" data-action="ver-url-default">기본값</button></div></div>'
+      + '</div>'
+      + '<div class="field"><label for="v-msg">업데이트 안내 문구 <span class="opt">updateMessage · 짧은 1줄</span></label><input id="v-msg" type="text" maxlength="120" placeholder="새 버전이 준비되었어요. 최신 버전으로 업데이트해 주세요." value="' + esc(d.updateMessage) + '" autocomplete="off"><span class="hint">일반 · 강제 업데이트 팝업에 같은 문구가 1줄로 표시됩니다.</span></div>'
+      + '<p class="form-err" id="verErr" role="alert" hidden></p>'
+      + '<div class="form-actions"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-action="ver-reset">기본값으로 되돌리기</button><span class="cap">' + (d.updatedAt ? '마지막 저장 ' + fmtShort(d.updatedAt) : '아직 저장한 적 없음') + '</span></div>'
+      + '</form></section>';
+    var previewCard = '<section class="card" id="vPreviewCard"><div class="block-head"><h2>앱에 뜨는 업데이트 팝업 미리보기</h2><span class="cap">일반 = [나중에] [업데이트] · 강제 = [업데이트]만</span></div>'
+      + '<div class="field" style="margin-bottom:10px"><label for="v-installed">설치된 버전 코드로 시험 <span class="opt">installedVersionCode</span></label><input id="v-installed" type="number" inputmode="numeric" min="0" step="1" value="' + esc(String(installed)) + '"></div>'
+      + '<div class="ug-status" id="v-preview-status">' + verPreviewStatusHTML(vPrev, installed) + '</div>'
+      + '<div class="ug-preview-wrap" id="v-preview-body" style="margin-top:10px">' + verPopupHTML(vPrev, installed) + '</div>'
+      + '<p class="cap" style="margin-top:10px">저장하면 실제 앱은 <span class="mono">app_versions/{appId}</span> 문서를 읽어 이 기준으로 팝업을 띄웁니다.</p></section>';
+    var rows = KIT_APPS.map(function (id) {
+      var x = appById(id) || { name: id, emoji: '📱' };
+      var v = getAppVersion(id);
+      return '<div class="item" data-ver-app="' + id + '">'
+        + '<div class="item-top"><div class="tag-row"><span class="ico-emoji" aria-hidden="true">' + esc(x.emoji || '📱') + '</span><strong>' + esc(x.name) + '</strong></div><div class="tag-row">' + (v.updatedAt ? '<span class="tag ok"><span class="dot"></span>저장됨</span>' : '<span class="tag">기본값</span>') + (v.minRequiredVersionCode > 0 ? '<span class="tag danger">강제 vc ' + v.minRequiredVersionCode + '+</span>' : '<span class="tag">강제 없음</span>') + '</div></div>'
+        + '<p class="meta">최신 vc <b>' + v.latestVersionCode + '</b> · v' + esc(v.latestVersionName || '-') + ' · ' + esc(v.updateMessage || '') + '</p>'
+        + '<div class="item-actions"><button class="btn sm" type="button" data-action="ver-open" data-app="' + id + '">' + (id === state.ver.appId ? '편집 중' : '설정 열기') + '</button></div></div>';
+    }).join('');
+    return '<div class="view">'
+      + '<header class="view-head"><h1>🔄 앱 버전 · 업데이트 알림 제어</h1><p class="lead">앱 10종의 최신 버전 코드와 강제 업데이트 기준을 설정합니다. 설치된 코드가 최신보다 낮으면 [나중에] [업데이트] 선택 팝업, 강제 기준보다 낮으면 닫기 불가 [업데이트] 팝업만 뜹니다.</p></header>'
+      + '<div class="split">' + formCard + previewCard + '</div>'
+      + '<section class="card" style="margin-top:12px"><div class="block-head"><h2>앱 10종 버전 설정 현황 <span class="count">' + KIT_APPS.length + '</span></h2><span class="cap">실서버 문서 app_versions/{appId}</span></div><div class="items" id="verList">' + rows + '</div></section>'
+      + '</div>';
+  }
+  function verResetDraft() {
+    var def = defaultAppVersion(state.ver.appId);
+    def.updatedAt = getAppVersion(state.ver.appId).updatedAt || 0;
+    state.ver.draft = verDraftFrom(def);
+    state.ver.installed = String(Math.max(0, def.latestVersionCode - 1));
+    clearFormError('verErr');
+    render();
+  }
+  function remoteAppVersion(appId, rec) {
+    if (state.mode !== 'connected') return;
+    if (KIT_APPS.indexOf(appId) < 0) return;
+    remoteSave('app_versions', appId, rec, '버전 설정 저장(' + appId + ')').then(recountSyncFromLocal).catch(function (e) { noteConnError('실서버 저장 실패', e); });
+  }
+  function submitAppVersion() {
+    captureVerDOM();
+    clearFormError('verErr');
+    var d = state.ver.draft;
+    var appId = state.ver.appId;
+    if (KIT_APPS.indexOf(appId) < 0) return;
+    var latest = Math.floor(+d.latestVersionCode);
+    if (d.latestVersionCode === '' || !isFinite(latest) || latest < 0 || latest > 1000000) { formError('verErr', '최신 버전 코드는 0~1,000,000 사이의 정수로 입력해 주세요.', 'v-code'); return; }
+    var minReq = Math.floor(+d.minRequiredVersionCode);
+    if (d.minRequiredVersionCode === '' || !isFinite(minReq) || minReq < 0 || minReq > 1000000) { formError('verErr', '강제 업데이트 기준 코드는 0(강제 없음) 이상의 정수로 입력해 주세요.', 'v-min'); return; }
+    if (minReq > latest) { formError('verErr', '강제 업데이트 기준 코드는 최신 버전 코드(' + latest + ') 이하로 입력해 주세요.', 'v-min'); return; }
+    var name = (d.latestVersionName || '').trim();
+    if (name.length > 20) { formError('verErr', '최신 버전 이름은 20자 이내로 입력해 주세요.', 'v-name'); return; }
+    var msg = (d.updateMessage || '').trim();
+    if (!msg) { formError('verErr', '업데이트 안내 문구를 한 줄 입력해 주세요.', 'v-msg'); return; }
+    if (msg.length > 120) { formError('verErr', '업데이트 안내 문구는 120자 이내로 입력해 주세요.', 'v-msg'); return; }
+    var url = (d.storeUrl || '').trim();
+    if (url && !/^https:\/\/[^\s]{4,}$/.test(url)) { formError('verErr', '스토어 URL은 https://... 형식으로 입력해 주세요.', 'v-url'); return; }
+    var prev = getAppVersion(appId);
+    var now = Date.now();
+    var rec = { appId: appId, latestVersionCode: latest, latestVersionName: name, minRequiredVersionCode: minReq, updateMessage: msg, storeUrl: url, updatedAt: now };
+    lsSet(appVersionKey(appId), rec);
+    remoteAppVersion(appId, rec);
+    state.ver.draft = verDraftFrom(rec);
+    var aName = (appById(appId) || { name: appId }).name;
+    addActivity('버전 · 업데이트 알림 저장 — ' + aName + ' · 최신 vc ' + latest + (minReq > 0 ? ' · 강제 기준 vc ' + minReq : ''));
+    addAudit({ kind: 'appver.save', appId: appId, title: '업데이트 알림 저장 — ' + aName, changes: [
+      { k: 'latestVersionCode', from: prev.latestVersionCode, to: latest },
+      { k: 'latestVersionName', from: prev.latestVersionName || '없음', to: name || '없음' },
+      { k: 'minRequiredVersionCode', from: prev.minRequiredVersionCode, to: minReq },
+      { k: 'updateMessage', from: prev.updateMessage, to: msg },
+      { k: 'storeUrl', from: prev.storeUrl || '없음', to: url || '없음' }
+    ] });
+    toast('업데이트 알림 설정을 저장했습니다 — ' + aName + ' (최신 vc ' + latest + ')', 'ok');
+    render();
+  }
+
   /* ════════════════ 뷰: 운영자 · 보안 규칙 ════════════════ */
   function viewSecurity() {
     var connected = state.connected;
@@ -3090,7 +3741,7 @@ service cloud.firestore {
 
   /* ════════════════ 선택 앱 컨텍스트 바 (앱 직행 뷰) ════════════════ */
   function appCtxHTML() {
-    if (['security', 'apps', 'cs', 'audit', 'backup'].indexOf(state.view) >= 0) return '';
+    if (['security', 'apps', 'cs', 'audit', 'backup', 'couponkit', 'versions'].indexOf(state.view) >= 0) return '';
     var a = appById(state.appId);
     if (!a) return '';
     var cfg = getConfig(a.id);
@@ -3384,6 +4035,8 @@ service cloud.firestore {
       configs: cfg,
       roadmaps: (function () { var o = {}; APPS.forEach(function (a) { var r = lsGet(roadmapKey(a.id), null); if (Array.isArray(r)) o[a.id] = normRoadmapList(r); }); return o; })(),
       notices: allNotices(), coupons: allCoupons(), mails: allMails(),
+      kitCoupons: allKitCoupons(),
+      appVersions: (function () { var o = {}; KIT_APPS.forEach(function (id) { var v = lsGet(appVersionKey(id), null); if (v) o[id] = v; }); return o; })(),
       audit: allAudit(),
       folders: (function () { var o = {}; CAT_IDS.forEach(function (c) { o[c] = state.folders[c] !== false; }); return o; })(),
       releaseCheck: state.releaseCheck || {},
@@ -3406,6 +4059,8 @@ service cloud.firestore {
     if (obj.mails != null && !Array.isArray(obj.mails)) return 'mails 목록이 올바르지 않습니다.';
     if (obj.audit != null && !Array.isArray(obj.audit)) return 'audit 목록이 올바르지 않습니다.';
     if (obj.apps.archivedBuiltins != null && !Array.isArray(obj.apps.archivedBuiltins)) return 'apps.archivedBuiltins가 올바르지 않습니다.';
+    if (obj.kitCoupons != null && !Array.isArray(obj.kitCoupons)) return 'kitCoupons 목록이 올바르지 않습니다.';
+    if (obj.appVersions != null && (typeof obj.appVersions !== 'object' || Array.isArray(obj.appVersions))) return 'appVersions 항목이 올바르지 않습니다.';
     return '';
   }
   function backupSummaryHTML(obj) {
@@ -3415,7 +4070,7 @@ service cloud.firestore {
       + '<p class="hint">복원하면 현재 콘솔 데이터(앱 · 설정 · 공지 · 쿠폰 · 우편 · 이력)가 이 백업으로 바뀝니다. 계속할까요?</p>';
   }
   function clearConsoleDataKeys() {
-    var prefixes = ['ac.config.', 'ac.notice.', 'ac.coupon.', 'ac.mail.', 'ac.audit.', 'ac.act.', 'ac.roadmap.'];
+    var prefixes = ['ac.config.', 'ac.notice.', 'ac.coupon.', 'ac.kitcp.', 'ac.appver.', 'ac.mail.', 'ac.audit.', 'ac.act.', 'ac.roadmap.'];
     var exact = ['ac.customApps', 'ac.appOverrides', 'ac.archivedBuiltins', 'ac.trashApps', 'ac.folders', 'ac.releaseCheck', 'ac.baseline', 'ac.init.v1'];
     try {
       var del = [];
@@ -3446,6 +4101,8 @@ service cloud.firestore {
     });
     (obj.notices || []).forEach(function (n) { if (n && n.id) lsSet('ac.notice.' + n.id, n); });
     (obj.coupons || []).forEach(function (c) { if (c && c.appId && c.code) lsSet(couponKey(c.appId, c.code), c); });
+    (obj.kitCoupons || []).forEach(function (c) { if (c && c.appId && c.code) lsSet(kitCouponKey(c.appId, c.code), c); });
+    if (obj.appVersions && typeof obj.appVersions === 'object') KIT_APPS.forEach(function (id) { if (obj.appVersions[id]) lsSet(appVersionKey(id), normalizeAppVersion(id, obj.appVersions[id])); });
     (obj.mails || []).forEach(function (m) { if (m && m.id) lsSet('ac.mail.' + m.id, m); });
     (obj.audit || []).forEach(function (r) { if (r && r.id) lsSet('ac.audit.' + r.id, r); });
     var f = obj.folders && typeof obj.folders === 'object' ? obj.folders : {};
@@ -3457,6 +4114,7 @@ service cloud.firestore {
     if (state.noticeDraft) state.noticeDraft = defaultNoticeDraft(state.appId);
     state.couponDraft = defaultCouponDraft(state.appId); state.couponDraft.appId = state.appId;
     state.mailDraft = defaultMailDraft(state.appId); state.mailDraft.appId = state.appId;
+    state.kit.draft = null; state.ver.draft = null;
     addAudit({ kind: 'backup.import', appId: 'all', appName: '전체', title: '백업에서 복원 — 앱 ' + APPS.length + '종 · 공지 ' + (obj.notices || []).length + '건 · 쿠폰 ' + (obj.coupons || []).length + '개', changes: [] });
     lsSet('ac.baseline', snapshotMap());
     state.modal = null; state.confirmDialog = null;
@@ -3484,6 +4142,8 @@ service cloud.firestore {
     allNotices().forEach(function (n) { m['공지 ' + n.id] = (n.visible ? '노출' : '숨김') + ' · ' + n.title + ' · ' + n.appId; });
     allCoupons().forEach(function (c) { m['쿠폰 ' + c.appId + '/' + c.code] = (c.active ? '활성' : '중지') + ' · ' + (c.rewards || []).map(function (r) { return r.type + ' ' + r.n; }).join(', ') + ' · 한도 ' + c.useLimit; });
     allMails().forEach(function (x) { m['우편 ' + x.id] = x.status + ' · ' + x.title + ' · ' + x.appId; });
+    allKitCoupons().forEach(function (c) { m['이용권쿠폰 ' + c.appId + '/' + c.code] = (c.active ? '활성' : '중지') + ' · ' + c.rewardKind + ' ' + c.rewardType + ' ' + c.rewardAmount + ' · 인원 ' + c.maxUses; });
+    KIT_APPS.forEach(function (id) { var v = getAppVersion(id); m['버전알림 ' + id] = 'vc ' + v.latestVersionCode + ' (v' + v.latestVersionName + ') · 강제 ' + v.minRequiredVersionCode; });
     return m;
   }
   function diffMaps(base, cur) {
@@ -3533,8 +4193,10 @@ service cloud.firestore {
     else if (state.view === 'apps') html = viewApps();
     else if (state.view === 'notices') html = viewNotices();
     else if (state.view === 'coupons') html = viewCoupons();
+    else if (state.view === 'couponkit') html = viewCouponKit();
     else if (state.view === 'mail') html = viewMail();
     else if (state.view === 'settings') html = viewSettings();
+    else if (state.view === 'versions') html = viewVersions();
     else if (state.view === 'roadmap') html = viewRoadmap();
     else if (state.view === 'cs') html = viewCS();
     else if (state.view === 'audit') html = viewAudit();
@@ -3602,8 +4264,10 @@ service cloud.firestore {
   function captureActiveDrafts() {
     if (state.view === 'notices') captureNoticeDOM();
     else if (state.view === 'coupons') captureCouponDOM();
+    else if (state.view === 'couponkit') captureKitDOM();
     else if (state.view === 'mail') captureMailDOM();
     else if (state.view === 'settings') { readSettingsDOM(); captureRoadmapDOM(); }
+    else if (state.view === 'versions') captureVerDOM();
     else if (state.view === 'roadmap') captureRoadmapDOM();
   }
   function formError(id, msg, fieldId) {
@@ -3930,6 +4594,7 @@ service cloud.firestore {
     try { sessionStorage.setItem('ac.view', v); } catch (e) {}
     state.confirm = '';
     state.settingsDraft = null;
+    if (state.kit) state.kit.confirm = '';
     if (v === 'notices' && (!state.noticeDraft || state.noticeDraft.editingId)) state.noticeDraft = defaultNoticeDraft(state.appId);
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
@@ -4227,6 +4892,19 @@ service cloud.firestore {
       case 'coupon-delete': deleteCoupon(id); break;
       case 'coupon-copy': doCopy(id, '쿠폰 코드 ' + id + '을(를) 복사했습니다'); break;
 
+      case 'kit-gen': captureKitDOM(); state.kit.draft.code = genKitCode(state.kit.draft.appId); clearFormError('kitErr'); render(); break;
+      case 'kit-kind': captureKitDOM(); state.kit.draft.rewardKind = v === 'period' ? 'period' : 'currency'; clearFormError('kitErr'); render(); break;
+      case 'kit-show-all': captureKitDOM(); state.kit.showAll = !state.kit.showAll; render(); break;
+      case 'kit-toggle': captureKitDOM(); toggleKitCoupon(el.getAttribute('data-app'), id); break;
+      case 'kit-delete-ask': captureKitDOM(); state.kit.confirm = 'kit:' + el.getAttribute('data-app') + ':' + id; render(); break;
+      case 'kit-delete': captureKitDOM(); deleteKitCoupon(el.getAttribute('data-app'), id); break;
+      case 'kit-confirm-cancel': state.kit.confirm = ''; render(); break;
+      case 'kit-copy': doCopy(id, '쿠폰 코드 ' + id + '을(를) 복사했습니다'); break;
+
+      case 'ver-open': captureVerDOM(); state.ver.appId = el.getAttribute('data-app') || state.ver.appId; state.ver.draft = null; clearFormError('verErr'); render(); break;
+      case 'ver-url-default': captureVerDOM(); state.ver.draft.storeUrl = defaultStoreUrl(state.ver.appId); clearFormError('verErr'); render(); break;
+      case 'ver-reset': captureVerDOM(); verResetDraft(); break;
+
       case 'mail-reward-add': captureMailDOM(); if (state.mailDraft.rewards.length < 6) { state.mailDraft.rewards.push({ type: rewardsFor(state.appId)[0].t, n: '' }); render(); } break;
       case 'mail-reward-remove': captureMailDOM(); (function () { var i = +el.getAttribute('data-i'); if (state.mailDraft.rewards.length > 1) { state.mailDraft.rewards.splice(i, 1); render(); } })(); break;
       case 'mail-when': captureMailDOM(); state.mailDraft.when = v; render(); break;
@@ -4349,6 +5027,8 @@ service cloud.firestore {
     applyCustomColors();
     state.confirm = ''; state.confirmDialog = null; state.modal = null;
     state.settingsDraft = null; state.noticeDraft = null; state.couponDraft = null; state.mailDraft = null; state.roadmapDraft = null;
+    state.kit = { draft: null, showAll: false, confirm: '' };
+    state.ver = { appId: 'pixeldawn', draft: null, installed: '', confirm: '' };
     state.emg = { target: 'all', template: 'regular', until: '', msg: null };
     state.cs = { appId: '', name: '고객님', order: '' };
     state.auditFilterApp = 'all'; state.auditQuery = '';
@@ -4418,8 +5098,10 @@ service cloud.firestore {
       var kind = f.getAttribute('data-form');
       if (kind === 'notice') submitNotice();
       else if (kind === 'coupon') submitCoupon();
+      else if (kind === 'kitcoupon') submitKitCoupon();
       else if (kind === 'mail') submitMail();
       else if (kind === 'settings') saveSettings();
+      else if (kind === 'appversion') submitAppVersion();
       else if (kind === 'roadmap') submitRoadmap();
       else if (kind === 'add-app') submitAppForm();
       else if (kind === 'uid') {
@@ -4438,6 +5120,9 @@ service cloud.firestore {
       }
       if (state.modal === 'add-app' || state.modal === 'edit-app') { captureAppFormDOM(); return; }
       if (e && e.type === 'change' && (tid === 'n-mega' || tid === 'c-mega')) { captureActiveDrafts(); deferRender(); return; }
+      if (e && e.type === 'change' && tid === 'kc-app') { captureKitDOM(); clearFormError('kitErr'); render(); return; }
+      if (e && e.type === 'change' && tid === 'kc-active') { captureKitDOM(); deferRender(); return; }
+      if (e && e.type === 'change' && tid === 'v-app') { captureVerDOM(); state.ver.appId = e.target.value; state.ver.draft = null; clearFormError('verErr'); render(); return; }
       if (tid === 'cs-app' || tid === 'cs-name' || tid === 'cs-order') {
         captureCsDOM();
         if (e && e.type === 'change') deferRender();
@@ -4479,6 +5164,11 @@ service cloud.firestore {
         refreshSettingsPreview();
         refreshSettingsDiff();
         if (e && e.type === 'change' && e.target && e.target.id === 's-gm') deferRender();
+      }
+      if (state.view === 'versions' && state.ver.draft) {
+        var vtag = document.getElementById('v-dirty');
+        if (vtag) vtag.hidden = !verDraftDirty(state.ver.draft);
+        refreshVerPreview();
       }
     }
     document.addEventListener('input', onField);
@@ -4537,7 +5227,8 @@ service cloud.firestore {
         sync: state.sync, connError: state.connError,
         auditCount: allAudit().length, auditFilterApp: state.auditFilterApp, auditQuery: state.auditQuery,
         trashCount: trashList().length, emgTarget: state.emg.target, csAppId: state.cs.appId,
-        roadmapPending: (function () { var o = {}; APPS.forEach(function (a) { ensureRoadmapSeeded(a.id); o[a.id] = pendingRoadmapCount(a.id); }); return o; })()
+        roadmapPending: (function () { var o = {}; APPS.forEach(function (a) { ensureRoadmapSeeded(a.id); o[a.id] = pendingRoadmapCount(a.id); }); return o; })(),
+        kitDraft: state.kit.draft, kitShowAll: !!state.kit.showAll, verDraft: state.ver.draft, verAppId: state.ver.appId, verInstalled: state.ver.installed
       };
     },
     apps: function () { return APPS.slice(); },
@@ -4551,6 +5242,11 @@ service cloud.firestore {
     notices: allNotices,
     coupons: allCoupons,
     mails: allMails,
+    kitCoupons: allKitCoupons,
+    kitApps: function () { return KIT_APPS.slice(); },
+    appVersion: getAppVersion,
+    appVersions: function () { var o = {}; KIT_APPS.forEach(function (id) { o[id] = getAppVersion(id); }); return o; },
+    evaluateAppVersion: function (appId, installed) { return evaluateAppVersion(getAppVersion(appId), installed); },
     roadmaps: function (appId) { if (appId) return getRoadmap(appId); var o = {}; APPS.forEach(function (a) { o[a.id] = getRoadmap(a.id); }); return o; },
     roadmapDefaults: function () { return JSON.parse(JSON.stringify(ROADMAP_DEFAULTS)); },
     roadmapPending: pendingRoadmapCount,
