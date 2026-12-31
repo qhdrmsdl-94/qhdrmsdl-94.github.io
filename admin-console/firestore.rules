@@ -393,8 +393,8 @@ service cloud.firestore {
 
     /* ── 13. 《픽셀 여명: 루멘 크로니클》 실서버 랭킹 · 채팅 (v0.6.5 · window.DRPG_FIRESTORE) ──────
        drpg_rankings/{season}/weeks/{weekKey}/boards/{category}/entries/{uid}  { uid, name, score, updatedAt }
-       drpg_chat/{season}/world/messages/{msgId}   { uid, nickname, titleMark, rank, text, at }
-       drpg_chat/{season}/world/reports/{reportId} { targetUid, nickname, messageId, reason, text, at }
+       drpg_chat/{season}/rooms/world/messages/{msgId}   { uid, nickname, titleMark, rank, text, at }
+       drpg_chat/{season}/rooms/world/reports/{reportId} { targetUid, nickname, messageId, reason, text, at }
        drpg_chat/{season}/users/{uid}/blocked/{targetUid}
        · 읽기: 공개(누구나) · 쓰기: 형식 검증을 통과한 문서만 생성/수정 (채팅 메시지·신고는 수정 불가)
        · 삭제: 운영자(isAdmin)만 — 단, 검증용 테스트 문서(uid == 'rule_probe')만 공개 삭제 허용 · 차단 목록은 생성/삭제만 */
@@ -431,13 +431,13 @@ service cloud.firestore {
       allow create, update: if validRankEntryV2(request.resource.data) && request.resource.data.uid == uid;
       allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
     }
-    match /drpg_chat/{season}/world/messages/{msgId} {
+    match /drpg_chat/{season}/rooms/world/messages/{msgId} {
       allow get, list: if true;
       allow create: if validChatMessageV2(request.resource.data);
       allow update: if false;
       allow delete: if isAdmin() || (resource != null && resource.data.uid == 'rule_probe');
     }
-    match /drpg_chat/{season}/world/reports/{reportId} {
+    match /drpg_chat/{season}/rooms/world/reports/{reportId} {
       allow create: if validChatReportV2(request.resource.data);
       allow get, list, update, delete: if isAdmin();
     }
